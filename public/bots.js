@@ -19,6 +19,11 @@
     const act = room.players.filter(p => p.bot); if (!act.length || plan.get(room) === room.gen) return; plan.set(room, room.gen);
     const gen = room.gen, at = (ms, f) => { const t = setTimeout(() => { if (room.gen === gen && !room.dead) f(); }, ms); t.unref?.(); };
     if (room.phase === 'ready' && room.P(room.turn)?.bot) at(1800, () => room.spin());
+    if (room.sv && ['buzz', 'splay', 'steal'].includes(room.phase)) {
+      const V = room.sv, solo = u => { const t = room.live().filter(p => room.unitOf(p) === u); return t.length && t.every(p => p.bot) ? t : null; }, any = a => a[Math.floor(Math.random() * a.length)];
+      if (room.phase === 'buzz') { const t = V.units.map(solo).filter(Boolean); if (t.length) at(6000 + Math.random() * 6000, () => room.buzz(any(any(t)))); return; }
+      const t = solo(V.units[room.phase === 'steal' ? V.to : V.k]); if (t) at(2500 + Math.random() * 3000, () => { const left = V.ans.filter(a => !a.open); room.say(any(t), Math.random() < .62 && left.length ? any(left).t.split('/')[0] : any(['Un elefante', 'La luna', 'Un robot', 'Pantuflas mágicas'])); }); return;
+    }
     if (room.phase !== 'play') return;
     if (room.mode === 'rain') return room.rain.units.forEach(u => {
       const team = room.live().filter(p => room.unitOf(p) === u); if (!team.length || team.some(p => !p.bot) || !room.playing(u)) return;

@@ -96,3 +96,19 @@ t('si todos se desconectan, la partida se pausa y sigue al volver', () => {
 t('todos se van a mitad de un turno por equipos', () => {
   for (const mode of ['rosco', 'rain']) { const r = make(mode, 2); r.players.forEach(p => r.setOn(p.id, false)); for (let i = 0; i < 8 && !r.paused; i++) { r.view(null, true); r.skip(); } A.ok(r.paused, mode); r.destroy(); }
 });
+
+t('100 personas dicen: banco válido y reconoce todas sus formas', () => {
+  const { findAnswer } = require('../public/engine.js'), c = cleanContent(DEFAULT_CONTENT); A.equal(c.surveys.length, DEFAULT_CONTENT.surveys.length); const bad = [];
+  c.surveys.forEach(q => { const n = q.answers.reduce((n, a) => n + a.p, 0); if (n !== 100) bad.push(q.text + ' suma ' + n); q.answers.forEach((a, i) => a.t.split('/').forEach(x => { if (findAnswer(x, q.answers) !== i) bad.push(q.text + ' > ' + x); })); }); A.deepEqual(bad, []);
+  const a = [{ t: 'Ver el celular/celular' }, { t: 'Ir al baño/baño' }, { t: 'Las llaves/llaves' }]; A.equal(findAnswer('mirar mi celular', a), 0); A.equal(findAnswer('llave', a), 2); A.equal(findAnswer('selular', a), 0); A.equal(findAnswer('perro', a), -1); A.equal(findAnswer('', a), -1);
+  for (const l of [1, 2, 3]) A.ok(c.surveys.filter(q => q.lv === l).length >= 15);
+});
+t('100 personas dicen: turno, errores, robo y puntos', () => {
+  const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const r = new Room('T', () => c, () => {}); for (let i = 0; i < 4; i++) r.addPlayer('J' + i, i); r.configure({ mode: 'survey', rounds: 2 }); r.start();
+  const [a, b, d] = r.players, V = r.sv, w = i => V.ans[i].t.split('/')[0]; A.equal(r.phase, 'buzz'); A.equal(r.cfg.teams, 2); A.ok(!JSON.stringify(r.view(a.id, true)).includes(JSON.stringify(w(0)))); r.say(a, w(0)); A.equal(V.bank, 0);
+  r.buzz(b); A.equal(V.k, 1); r.buzz(a); A.equal(V.k, 1); r.say(a, w(0)); A.equal(V.bank, 0); r.say(b, w(0)); A.equal(V.bank, V.ans[0].p); A.match(r.say(b, w(0)), /ya está/); A.equal(V.strikes, 0);
+  r.say(b, 'zzzz'); r.strike(''); A.equal(V.strikes, 2); r.say(b, 'qqqq'); A.equal(r.phase, 'steal'); r.say(b, w(1)); A.equal(r.phase, 'steal'); r.say(d, w(1)); A.equal(r.phase, 'sreveal');
+  const p = V.ans[0].p + V.ans[1].p; A.deepEqual(r.players.map(x => x.score), [p, 0, p, 0]); r.view(a.id); r.scores(); r.nextRound(); A.equal(r.phase, 'buzz'); A.notEqual(r.sv.text, V.text);
+  r.buzz(a); r.sv.ans.forEach(x => r.say(a, x.t.split('/')[0])); A.equal(r.phase, 'sreveal'); A.equal(a.score, p + 100); r.scores(); r.nextRound(); A.equal(r.phase, 'final'); r.destroy();
+  const s = new Room('T', () => c, () => {}); s.addPlayer('Solo', 1); s.configure({ mode: 'survey' }); s.start(); s.buzz(s.players[0]); s.strike(''); s.strike(''); s.strike(''); A.equal(s.phase, 'sreveal'); s.destroy();
+});

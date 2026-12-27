@@ -5,7 +5,7 @@ const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('gyb-' + k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('gyb-' + k) : localStorage.setItem('gyb-' + k, JSON.stringify(v)); } catch {} } };
 const COL = ['#d92846', '#0a7186', '#6b2fa0', '#c25400', '#157a43', '#b01e78', '#2456b8', '#8a5a00'];
 const TEAM = [['Rojo', '#d92846'], ['Azul', '#2456b8'], ['Verde', '#157a43'], ['Morado', '#6b2fa0']];
-const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'] };
+const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'], survey: ['100 personas dicen', 'Adivinen las respuestas más populares. Tres errores y el rival roba'] };
 const LEVEL = ['Mixto', 'Fácil', 'Medio', 'Difícil'], lvl = () => S.cfg.level ? ' · ' + LEVEL[S.cfg.level] : '';
 const JOK = { double: 'Comodín: puntos dobles', flash: 'Comodín: ronda relámpago', steal: 'Comodín: el mejor roba 100 puntos' };
 const STK = ['Jajaja', '¡Eso!', '¡Uy!', 'Trampa', '¡Dale!', 'GG'];
@@ -124,8 +124,26 @@ const tally = () => { const U = S.rain.units.map((u, k) => ({ u, k })).sort((a, 
 const wreview = () => { const R = S.rain, can = k => !!S.me && R.mine >= 0 && R.mine !== k, pts = R.pts * (R.g.double ? 2 : 1), U = R.units.map((u, k) => ({ u, k })).sort((a, b) => can(b.k) - can(a.k));
   return `${timer()}<div class="wrap"><div style="text-align:center"><h2>${S.me ? 'Califica al rival' : 'Los rivales califican'}</h2><p><b>${h(R.cat)}</b>${R.g.n > 1 ? ` · lista ${R.g.i + 1} de ${R.g.n}` : ''}${R.g.double ? ' · puntos dobles' : ''}</p><p>${S.me ? 'Toca las palabras del rival que no valgan. Toca otra vez para aceptarlas.' : 'Cada equipo revisa en su celular las palabras del otro.'}</p></div><div class="g2">${U.map(({ u, k }) => { const ok = u.words.filter(w => !w.bad).length; return `<section class="card" style="border-top:12px solid ${unit(k).c}"><div class="row between"><h3>${h(unit(k).name)} con ${u.letter}</h3><span class="big" style="font-size:26px">${ok} · ${ok * pts}</span></div>${k === R.mine && S.me ? `<p>${S.cfg.teams ? 'Tu equipo' : 'Tus palabras'}: las califica el rival.</p>` : ''}<div class="bag" style="margin-top:12px">${bag(k, can(k)).join('') || '<p>Ninguna palabra esta vez.</p>'}</div></section>`; }).join('')}</div>${stk()}</div>`; };
 
+/* ---------- 100 personas dicen ---------- */
+const board = () => `<div class="board">${S.sv.tiles.map((t, i) => t ? `<div class="tile ${t.open ? 'open' : 'miss'}"><b>${h(t.t)}</b><span>${t.p}</span></div>` : `<div class="tile"><i>${i + 1}</i></div>`).join('')}</div>`;
+const strikes = () => `<div class="strikes" role="img" aria-label="${S.sv.strikes} errores">${[0, 1, 2].map(i => `<span class="${i < S.sv.strikes ? 'on' : ''}">✕</span>`).join('')}</div>`;
+const svNow = () => S.phase === 'steal' ? S.sv.to : S.sv.k, canSay = () => S.me && S.sv.mine >= 0 && S.sv.mine === svNow();
+const svHead = () => `<h2 style="text-align:center">${h(S.sv.text)}</h2>${S.joker ? `<b style="text-align:center">${JOK[S.joker]}</b>` : ''}`;
+const buzzer = () => `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}">${svHead()}${S.me && S.sv.mine >= 0 ? '<button class="buzz" data-a="buzz">¡YO SÉ!</button><p>El primero que toque responde con su equipo.</p>' : `${board()}<h3>¡Toquen el botón en su celular!</h3>`}</div>`;
+const splay = () => { const u = unit(svNow()), steal = S.phase === 'steal'; return `${timer()}<div class="wrap ${S.me ? '' : 'tv'}">${svHead()}<div class="row" style="justify-content:center"><div class="banner" style="background:${u.c};font-size:22px;padding:8px 16px">${steal ? '¡Roba ' : 'Responde '}${h(u.name)}${steal ? '!' : ''}</div><div class="secs"></div></div>
+  ${canSay() ? `<form id="sf" autocomplete="off" class="duo" style="grid-template-columns:1fr auto"><input id="sa" maxlength="60" aria-label="Tu respuesta" placeholder="${steal ? 'Una sola oportunidad' : 'Tu respuesta'}" autocorrect="off" spellcheck="false" enterkeyhint="send"><button class="btn go" style="min-height:58px">Enviar</button></form>` : ''}<p id="rs" role="status" style="text-align:center;min-height:28px;font-weight:800;font-size:20px"></p>${S.me ? '<div class="row svr"><div id="sx"></div><div><span class="big" id="sbank"></span> en juego</div></div>' : ''}<div id="sb"></div>${S.me ? '' : '<div class="row svr"><div id="sx"></div><div><span class="big" id="sbank"></span> en juego</div></div>'}</div>`; };
+let lastSv = '';
+function svPatch() {
+  const V = S.sv, l = V.last, id = S.code + S.round + '-' + V.n; $('#sb').innerHTML = board(); $('#sx').innerHTML = strikes(); $('#sbank').textContent = V.bank;
+  if (!l) return;
+  $('#rs').innerHTML = l.ok ? `<b class="yes">¡${h(V.tiles[l.i].t)}! ${V.tiles[l.i].p} puntos</b>` : `<b class="nope">${l.text ? `“${h(l.text)}” no está` : 'Se acabó el tiempo'}</b>`;
+  if (id === lastSv) return; lastSv = id;
+  if (l.ok) tune(660, 990); else { tune(200, 150); buzz(200); const d = document.createElement('div'); d.className = 'bigx'; d.textContent = '✕'; $('#stickers').append(d); setTimeout(() => d.remove(), 900); }
+}
+const sreveal = () => { const V = S.sv, u = unit(V.winner), pts = V.bank * V.mult * (S.joker === 'double' ? 2 : 1); return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}">${svHead()}<div class="banner pop" style="background:${u.c}">${V.winner !== V.k ? '¡Robo! ' : ''}${h(u.name)}: +${pts}</div>${board()}${stk()}</div>`; };
+
 /* ---------- Rosco ---------- */
-const unit = k => { const u = (S.ros || S.rain).units[k]; return S.cfg.teams ? { name: 'Equipo ' + TEAM[u.id][0], c: TEAM[u.id][1] } : { name: P(u.id).name, c: '#2b1038' }; };
+const unit = k => { const u = (S.ros || S.rain || S.sv).units[k]; return S.cfg.teams ? { name: 'Equipo ' + TEAM[u.id][0], c: TEAM[u.id][1] } : { name: P(u.id).name, c: '#2b1038' }; };
 const rosco = (k, cur = true) => { const u = S.ros.units[k], L = S.ros.letters, n = L.length, r = Math.min(13, 250 / n), { name, c } = unit(k);
   return `<svg class="rosco" viewBox="-108 -108 216 216" role="img" aria-label="${h(name)}: ${u.ok} de ${n}"><circle r="70" fill="${c}"/>${L.map((l, i) => { const [x, y] = pt(90, i * 360 / n).split(' '), on = cur && !u.done && i === u.cur, s = u.st[i]; return `<g transform="translate(${x} ${y})"><circle r="${on ? r + 4 : r}" fill="${on ? '#fff' : ['#0a7186', '#157a43', '#b3173a'][s]}" ${on ? 'stroke="#2b1038" stroke-width="4"' : ''}/><text text-anchor="middle" y="${r * .4}" font-size="${r * 1.15}" style="fill:${on ? '#2b1038' : '#fff'}">${l}</text>${s === 2 ? `<path d="M${-r} ${r}L${r} ${-r}" stroke="#fff" stroke-width="2"/>` : ''}</g>`; }).join('')}<text text-anchor="middle" y="8" font-size="52">${u.ok}</text><text text-anchor="middle" y="32" font-size="${Math.min(16, 210 / name.length)}">${h(name)}</text></svg>`; };
 const roscos = () => { const R = S.ros; return R.turns ? rosco(R.k) : !S.me && R.units.length <= 4 ? `<div class="multi">${R.units.map((_, k) => rosco(k)).join('')}</div>` : R.mine >= 0 && S.me ? rosco(R.mine) : `<div class="chips">${R.units.map((u, k) => `<span>${h(unit(k).name)} · ${u.ok}</span>`).join('')}</div>`; };
@@ -159,15 +177,16 @@ function final() {
   const win = t ? (t[1]?.s === t[0].s ? '¡Empate entre equipos!' : `¡Gana el equipo ${t[0].n}!`) : l.length > 1 && l[1].score === l[0].score ? '¡Empate en la cima!' : l[0] ? `¡Gana ${h(l[0].name)}!` : 'Fin';
   return `<div class="wrap mid">${Array.from({ length: 26 }, (_, i) => `<i class="confetti" style="left:${(i * 37) % 100}%;background:${['#f0324f', '#0a7186', '#fff', '#6b2fa0'][i % 4]};animation-delay:-${(i * .53) % 3.4}s"></i>`).join('')}<h1>${win}</h1><div class="podium">${pod.map(([i, ht, c]) => `<div>${face(l[i].av)}${h(l[i].name)}<br>${l[i].score}<i style="height:${ht}px;background:${c}">${l.findIndex(x => x.score === l[i].score) + 1}</i></div>`).join('')}</div>${teamRank()}${l.length > 3 ? rank(3, false) : ''}${S.host ? '<button class="btn go wide narrow" data-a="lobby">Jugar otra vez</button>' : '<p>El anfitrión puede empezar otra partida.</p>'}${stk()}</div>`;
 }
-const VIEWS = { tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
+const VIEWS = { buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
 function draw() {
   if (location.hash === '#admin') { if (key !== 'admin') { key = 'admin'; Admin.open(app, h, toast); } return; }
   if (page === 'home' || !S) { key = 'home'; app.innerHTML = home(); return; }
-  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain, ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
+  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain && !S.sv, sv = S.phase === 'splay' || S.phase === 'steal', ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
   const isNew = k !== key, was = key; key = k;
   if (writing && !isNew) return patch();
   if (ros && !isNew) return roscoPatch();
   if (rain && !isNew) return rainPatch();
+  if (sv && !isNew) return svPatch();
   if (S.phase === 'spin' && !isNew) return;
   const f = document.activeElement?.dataset, keep = f?.a && !isNew ? `[data-a="${f.a}"]${f.id ? `[data-id="${f.id}"]` : ''}` : '';
   app.innerHTML = top_() + (rain ? rainPlay() : ros ? roscoPlay() : writing ? words() : (VIEWS[S.phase] || trivia)()) + hostbar();
@@ -179,6 +198,7 @@ function draw() {
     if (S.phase === 'reveal' && S.me) S.choice === S.q.correct ? tune(523, 659, 784) : tune(300, 220);
     if (S.phase === 'final' && was !== 'home') tune(523, 659, 784, 1047, 784, 1047);
   }
+  if (sv) { svPatch(); $('#sa')?.focus(); if (canSay()) buzz([80, 60, 80]); }
   if (rain) { lastN = 0; rainPatch(); $('#la')?.focus(); if (canRain()) buzz([80, 60, 80]); }
   if (ros) { roscoPatch(); $('#ra')?.focus(); if (canPlay()) buzz([80, 60, 80]); }
   if (writing) { patch(); if (S.me && matchMedia('(pointer:fine)').matches) $('[data-cat]')?.focus(); }
@@ -199,7 +219,7 @@ function check() {
 }
 function sendWord() { const a = $('#la'), t = a.value.trim(); if (!t) return; net.send({ t: 'word', text: t }); a.value = ''; $('#rs').textContent = ''; }
 function tick() {
-  if (!S || !$('.time,.secs')) return; const left = Math.max(0, end - performance.now()), s = Math.ceil(left / 1000), hot = s <= 5 && ['play', 'grace'].includes(S.phase);
+  if (!S || !$('.time,.secs')) return; const left = Math.max(0, end - performance.now()), s = Math.ceil(left / 1000), hot = s <= 5 && ['play', 'grace', 'splay', 'steal'].includes(S.phase);
   if (S.phase === 'play' && S.rain && left < 300 && $('#la')?.value.trim()) sendWord();
   const t = $('#time'); if (t) { t.firstChild.style.width = (S.total ? left / S.total * 100 : 0) + '%'; t.classList.toggle('hot', hot); }
   app.querySelectorAll('.secs').forEach(e => { e.textContent = s; });
@@ -224,7 +244,7 @@ app.addEventListener('click', e => {
     admin() { save(); location.hash = 'admin'; }, mute() { mute = !mute; store.set('mute', mute); b.textContent = mute ? 'Activar sonido' : 'Silenciar'; b.setAttribute('aria-pressed', mute); },
     leave() { if (sure(b)) { send('leave'); if (/^#[a-z]{4}$/i.test(location.hash)) history.replaceState(null, '', location.pathname); } },
     mode() { send('config', { mode: id }); }, rounds() { send('config', { rounds: +id }); }, teams() { send('config', { teams: +id }); }, team() { send('team'); }, bot() { send('bot'); }, kick() { if (sure(b)) send('kick', { pid: id }); },
-    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, grade() { send('grade', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
+    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, buzz() { send('buzz'); buzz(60); }, grade() { send('grade', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
     pass() { if (S.ros?.q) { send('rosco', { i: S.ros.q.i, pass: true }); $('#ra').focus(); } },
     start() { send('start'); }, spin() { send('spin'); }, skip() { send('skip', { gen: S.gen }); }, end() { if (sure(b)) send('lobby'); }, lobby() { send('lobby'); },
     opt() { send('submit', { choice: +id }); beep(600); buzz(30); }, vote() { send('vote', { pid: id }); }, judge() { send('judge', { pid: id }); }, stk() { send('sticker', { i: +id }); }
@@ -233,6 +253,7 @@ app.addEventListener('click', e => {
 app.addEventListener('submit', e => {
   if (location.hash === '#admin') return Admin.submit(e);
   e.preventDefault();
+  if (e.target.id === 'sf') { const a = $('#sa'), t = a.value.trim(); if (t) net.send({ t: 'say', text: t }); a.value = ''; a.focus(); return; }
   if (e.target.id === 'lf') { sendWord(); $('#la').focus(); return; }
   if (e.target.id === 'rf') { const t = $('#ra').value.trim(); $('#ra').focus(); if (t && S.ros?.q) net.send({ t: 'rosco', i: S.ros.q.i, text: t }); return; }
   if (e.target.id !== 'wf') return;
@@ -251,5 +272,5 @@ addEventListener('hashchange', () => { key = ''; draw(); });
 net = connect(); draw();
 }
 // Conserva abierto el teclado del celular al tocar Paso, Responder o Apuntar.
-document.addEventListener('pointerdown', e => { if (e.target.closest?.('#rf button, #lf button')) e.preventDefault(); });
-document.addEventListener('mousedown', e => { if (e.target.closest?.('#rf button, #lf button')) e.preventDefault(); });
+document.addEventListener('pointerdown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button')) e.preventDefault(); });

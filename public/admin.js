@@ -13,8 +13,8 @@ window.Admin = (() => {
     const body = JSON.stringify(C);
     saving = saving.then(() => api('PUT', body)).then(() => toast(msg), e => toast('No se guardó: ' + e.message));
   }
-  const S = [['classicTime', 'Basta clásico: segundos por ronda'], ['classicCount', 'Basta clásico: cantidad de categorías'], ['graceTime', 'Segundos extra después del ¡Basta!'], ['quickTime', 'Basta ruleta: segundos por ronda'], ['triviaTime', 'Trivia: segundos para responder'], ['rainTime', 'Lluvia de palabras: segundos por equipo'], ['roscoTime', 'Rosco: segundos por equipo'], ['roscoLetters', 'Rosco: cantidad de letras'], ['reviewTime', 'Segundos para revisar cada categoría'],
-    ['ptsUnique', 'Puntos por respuesta única'], ['ptsRepeat', 'Puntos por respuesta repetida'], ['ptsFirst', 'Extra al primero en Basta ruleta'], ['ptsRosco', 'Puntos por letra acertada en el Rosco'], ['ptsRain', 'Puntos por palabra en Lluvia de palabras'], ['ptsTrivia', 'Puntos por acertar en trivia'], ['ptsSpeed', 'Extra máximo por rapidez en trivia']];
+  const S = [['classicTime', 'Basta clásico: segundos por ronda'], ['classicCount', 'Basta clásico: cantidad de categorías'], ['graceTime', 'Segundos extra después del ¡Basta!'], ['quickTime', 'Basta ruleta: segundos por ronda'], ['triviaTime', 'Trivia: segundos para responder'], ['surveyTime', '100 personas dicen: segundos por respuesta'], ['rainTime', 'Lluvia de palabras: segundos por equipo'], ['roscoTime', 'Rosco: segundos por equipo'], ['roscoLetters', 'Rosco: cantidad de letras'], ['reviewTime', 'Segundos para revisar cada categoría'],
+    ['ptsUnique', 'Puntos por respuesta única'], ['ptsRepeat', 'Puntos por respuesta repetida'], ['ptsFirst', 'Extra al primero en Basta ruleta'], ['ptsRosco', 'Puntos por letra acertada en el Rosco'], ['ptsSurvey', '100 personas dicen: multiplicador de puntos'], ['ptsRain', 'Puntos por palabra en Lluvia de palabras'], ['ptsTrivia', 'Puntos por acertar en trivia'], ['ptsSpeed', 'Extra máximo por rapidez en trivia']];
   const LV = ['', 'Fácil', 'Medio', 'Difícil'], lvSel = (attr, v, label = 'Nivel') => `<select class="lv" ${attr} aria-label="${label}">${[1, 2, 3].map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>${LV[n]}</option>`).join('')}</select>`;
   const okLv = q => !level || q.lv === level, lvFilter = () => `<label>Nivel<select id="f-lv"><option value="0">Todos</option>${[1, 2, 3].map(n => `<option value="${n}" ${n === level ? 'selected' : ''}>${LV[n]}</option>`).join('')}</select></label>`;
   const themes = () => [...new Set(C.questions.map(q => q.theme))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -22,6 +22,11 @@ window.Admin = (() => {
     return `<p>${f.length} ${f.length === 1 ? 'pregunta' : 'preguntas'}${f.length > 150 ? '. Se muestran 150; usa el buscador para ver otras' : ''}</p>` + f.slice(0, 150).map(q => `<div class="item q"><div class="grow"><b>${H(q.text)}</b><small>${H(q.theme)} · ${LV[q.lv]} · Correcta: ${H(q.options[0])}</small></div><div class="acts"><button class="btn sm" data-a="edit" data-id="${q.id}">Editar</button><button class="btn sm" data-a="delq" data-id="${q.id}">Borrar</button></div></div>`).join(''); };
   const clues = () => { const f = C.clues.filter(q => okLv(q) && (!letter || Engine.letterOf(q.answer) === letter) && (!find || Engine.norm(q.text + ' ' + q.answer).includes(Engine.norm(find)))).sort((a, b) => Engine.letterOf(a.answer).localeCompare(Engine.letterOf(b.answer), 'es'));
     return `<p>${f.length} ${f.length === 1 ? 'pista' : 'pistas'}${f.length > 150 ? '. Se muestran 150; elige una letra para ver otras' : ''}</p>` + f.slice(0, 150).map(q => `<div class="item"><b class="lt">${Engine.letterOf(q.answer)}</b><input class="grow two" id="pt-${q.id}" data-p="text" data-id="${q.id}" maxlength="160" aria-label="Pista" value="${H(q.text)}"><input class="grow" id="pa-${q.id}" data-p="answer" data-id="${q.id}" maxlength="80" aria-label="Respuesta" value="${H(q.answer)}">${lvSel(`id="pl-${q.id}" data-p="lv" data-id="${q.id}"`, q.lv)}<button class="btn sm" data-a="delp" data-id="${q.id}">Borrar</button></div>`).join(''); };
+  const polls = () => { const f = C.surveys.filter(q => okLv(q) && (!find || Engine.norm(q.text + ' ' + q.answers.map(a => a.t).join(' ')).includes(Engine.norm(find))));
+    return `<p>${f.length} ${f.length === 1 ? 'pregunta' : 'preguntas'}</p>` + f.slice(0, 150).map(q => `<div class="item q"><div class="grow"><b>${H(q.text)}</b><small>${LV[q.lv]} · ${q.answers.map(a => `${H(a.t.split('/')[0])} ${a.p}`).join(', ')}</small></div><div class="acts"><button class="btn sm" data-a="edite" data-id="${q.id}">Editar</button><button class="btn sm" data-a="dele" data-id="${q.id}">Borrar</button></div></div>`).join(''); };
+  const pollForm = q => `<form class="card" id="ef"><h3>${q.id ? 'Editar pregunta' : 'Pregunta nueva'}</h3><div class="g2" style="margin:12px 0"><label>Pregunta<input id="e-text" maxlength="140" required placeholder="Algo que llevas a la playa" value="${H(q.text || '')}"></label><label>Nivel${lvSel('id="e-lv"', q.lv || level || 1)}</label></div>
+    <label>Respuestas, una por línea, con sus puntos<textarea id="e-ans" rows="8" required placeholder="Toalla = 40&#10;Protector solar / bloqueador = 35&#10;Pelota = 25">${H((q.answers || []).map(a => `${a.t.split('/').map(x => x.trim()).join(' / ')} = ${a.p}`).join('\n'))}</textarea></label><p style="margin:8px 0 12px">De 3 a 8 respuestas. Usa / para aceptar otras formas de decir lo mismo.</p>
+    <div class="row"><button class="btn sky">Guardar pregunta</button><button type="button" class="link" data-a="cancel">Cancelar</button></div></form>`;
   const lack = () => { const n = {}; C.clues.forEach(q => { const l = Engine.letterOf(q.answer); n[l] = (n[l] || 0) + 1; }); return C.letters.filter(l => !n[l]); };
   const form = q => `<form class="card" id="qf"><h3>${q.id ? 'Editar pregunta' : 'Pregunta nueva'}</h3><div class="g2" style="margin:12px 0">
     <label>Tema<input id="q-theme" list="themes" maxlength="22" required value="${H(q.theme || filter)}"></label><datalist id="themes">${themes().map(t => `<option value="${H(t)}">`).join('')}</datalist>
@@ -33,6 +38,7 @@ window.Admin = (() => {
       <div class="card"><div class="g2"><label>Tema<select id="f-theme"><option value="">Todos los temas</option>${themes().map(t => `<option ${t === filter ? 'selected' : ''} value="${H(t)}">${H(t)}</option>`).join('')}</select></label>${lvFilter()}<label>Buscar<input id="f-find" value="${H(find)}"></label></div><div id="ql" style="margin-top:14px">${list()}</div></div>`;
     if (tab === 'bulk') return `<form class="card" id="bf"><h3>Pegar muchas preguntas</h3><p style="margin:8px 0">Una por línea, con sus partes separadas por <b>|</b> o copiadas de una hoja de cálculo. La primera respuesta es la correcta.</p><p style="margin-bottom:8px"><b>Tema | Pregunta | Correcta | Incorrecta | Incorrecta | Incorrecta</b></p>
       <label>Nivel de todas estas${lvSel('id="b-lv"', level || 1)}</label><label style="margin-top:12px">Preguntas<textarea id="b-text" rows="9" required></textarea></label><div class="row" style="margin-top:12px"><button class="btn sky">Agregar todas</button><button type="button" class="link" data-a="cancel">Cancelar</button></div></form>`;
+    if (tab === 'e') return `${edit ? pollForm(edit) : '<div class="row"><button class="btn sky" data-a="new">Agregar pregunta</button></div>'}<div class="card"><p style="margin-bottom:12px">Los puntos iniciales son estimados para el juego, no de una encuesta real. Cámbialos como quieras.</p><div class="g2">${lvFilter()}<label>Buscar<input id="f-finde" value="${H(find)}"></label></div><div id="el" style="margin-top:14px">${polls()}</div></div>`;
     if (tab === 'p') return `<form class="card" id="nf"><h3>Pista nueva para el Rosco</h3><div class="g2" style="margin:12px 0"><label>Pista<input id="p-text" maxlength="160" required placeholder="Animal con trompa"></label><label>Respuesta<input id="p-answer" maxlength="80" required placeholder="Elefante"></label><label>Nivel${lvSel('id="p-lv"', level || 1)}</label></div><p style="margin-bottom:12px">La letra es la primera de la respuesta. Si aceptas varias, sepáralas con /, por ejemplo: Televisión/Tele.</p><div class="row"><button class="btn sky">Agregar pista</button><button type="button" class="btn" data-a="bulkp">Pegar muchas</button></div></form>
       <div class="card">${lack().length ? `<p style="margin-bottom:12px"><b>Letras sin pistas, no salen en el Rosco: ${lack().join(', ')}</b></p>` : ''}<div class="g2"><label>Letra<select id="f-letter"><option value="">Todas</option>${C.letters.map(l => `<option ${l === letter ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${lvFilter()}<label>Buscar<input id="f-findp" value="${H(find)}"></label></div><div id="pl" style="margin-top:14px">${clues()}</div></div>`;
     if (tab === 'bulkp') return `<form class="card" id="bpf"><h3>Pegar muchas pistas</h3><p style="margin:8px 0">Una por línea, así: <b>Pista | Respuesta</b>. También puedes copiar dos columnas de una hoja de cálculo.</p><label>Nivel de todas estas${lvSel('id="bp-lv"', level || 1)}</label><label style="margin-top:12px">Pistas<textarea id="bp-text" rows="9" required></textarea></label><div class="row" style="margin-top:12px"><button class="btn sky">Agregar todas</button><button type="button" class="link" data-a="cancel">Cancelar</button></div></form>`;
@@ -43,7 +49,7 @@ window.Admin = (() => {
   }
   function draw() {
     if (!C) box.innerHTML = `<div class="wrap narrow mid"><h2>Administrar</h2><form class="card wide" id="pf" style="display:grid;gap:14px"><label>PIN de administrador<input id="pin" type="password" autocomplete="current-password" required></label><button class="btn go">Entrar</button></form><button class="link" data-a="home">Volver al juego</button></div>`;
-    else box.innerHTML = `<div class="top"><div><b class="grow">Administrar</b><button data-a="home">Volver al juego</button></div></div><div class="wrap"><nav class="tabs">${[['q', 'Preguntas'], ['p', 'Rosco'], ['c', 'Categorías'], ['l', 'Letras'], ['s', 'Ajustes']].map(([k, n]) => `<button class="btn sm" data-a="tab" data-id="${k}" aria-pressed="${tab === k || (tab === 'bulk' && k === 'q') || (tab === 'bulkp' && k === 'p')}">${n}</button>`).join('')}</nav>${body()}</div>`;
+    else box.innerHTML = `<div class="top"><div><b class="grow">Administrar</b><button data-a="home">Volver al juego</button></div></div><div class="wrap"><nav class="tabs">${[['q', 'Preguntas'], ['p', 'Rosco'], ['e', '100 personas'], ['c', 'Categorías'], ['l', 'Letras'], ['s', 'Ajustes']].map(([k, n]) => `<button class="btn sm" data-a="tab" data-id="${k}" aria-pressed="${tab === k || (tab === 'bulk' && k === 'q') || (tab === 'bulkp' && k === 'p')}">${n}</button>`).join('')}</nav>${body()}</div>`;
   }
   const sure = b => { if (b.dataset.sure) return true; b.dataset.sure = 1; const t = b.textContent; b.textContent = '¿Seguro?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = t; } }, 2500); };
   function click(e) {
@@ -56,6 +62,8 @@ window.Admin = (() => {
     else if (a === 'bulkp') tab = 'bulkp';
     else if (a === 'delp') { if (!sure(b)) return; C.clues = C.clues.filter(q => q.id !== id); save('Pista borrada'); }
     else if (a === 'edit') { edit = C.questions.find(q => q.id === id); draw(); scrollTo(0, 0); return; }
+    else if (a === 'edite') { edit = C.surveys.find(q => q.id === id); draw(); scrollTo(0, 0); return; }
+    else if (a === 'dele') { if (!sure(b)) return; C.surveys = C.surveys.filter(q => q.id !== id); save('Pregunta borrada'); if (edit) { document.getElementById('el').innerHTML = polls(); return; } }
     else if (a === 'delq') { if (!sure(b)) return; C.questions = C.questions.filter(q => q.id !== id); save('Pregunta borrada'); if (edit) { document.getElementById('ql').innerHTML = list(); return; } }
     else if (a === 'delc') { if (!sure(b)) return; C.categories = C.categories.filter(c => c.id !== id); save('Categoría borrada'); }
     else if (a === 'let') { C.letters = C.letters.includes(id) ? C.letters.filter(l => l !== id) : [...C.letters, id]; save(); }
@@ -70,6 +78,12 @@ window.Admin = (() => {
       if (!q.theme || !q.text || q.options.some(o => !o)) return toast('Completa todos los campos');
       if (new Set(q.options.map(o => o.toLowerCase())).size < 4) return toast('Las cuatro respuestas deben ser distintas');
       if (q.id) C.questions = C.questions.map(x => x.id === q.id ? q : x); else C.questions.unshift(q); edit = null; save('Pregunta guardada');
+    }
+    if (f === 'ef') {
+      const ls = v('e-ans').split('\n').filter(l => l.trim()), answers = ls.map(l => { const m = l.match(/^(.+?)\s*[=:]\s*(\d{1,3})\s*$/); return m && { t: m[1].split('/').map(x => x.trim()).filter(Boolean).join('/'), p: +m[2] }; });
+      if (answers.some(a => !a || !a.t)) return toast('Escribe cada línea así: Respuesta = 30'); if (answers.length < 3 || answers.length > 8) return toast('Pon de 3 a 8 respuestas');
+      const q = { id: edit.id, text: v('e-text'), lv: +v('e-lv'), answers }; if (!q.text) return toast('Escribe la pregunta');
+      if (q.id) C.surveys = C.surveys.map(x => x.id === q.id ? q : x); else C.surveys.unshift(q); edit = null; save('Pregunta guardada');
     }
     if (f === 'bf') {
       let bad = 0; const add = v('b-text').split('\n').filter(l => l.trim()).map(l => { const [theme, text, ...o] = l.split(l.includes('\t') ? '\t' : '|').map(x => x.trim()); const ok = theme && text && o.length >= 4 && o.slice(0, 4).every(Boolean) && new Set(o.slice(0, 4).map(x => x.toLowerCase())).size === 4; if (!ok) bad++; return ok && { theme, text, options: o.slice(0, 4), lv: +v('b-lv') }; }).filter(Boolean);
@@ -87,7 +101,7 @@ window.Admin = (() => {
   }
   function change(e) {
     const t = e.target, d = t.dataset;
-    if (t.id === 'f-lv') { level = +t.value; const p = tab === 'p'; document.getElementById(p ? 'pl' : 'ql').innerHTML = p ? clues() : list(); return; }
+    if (t.id === 'f-lv') { level = +t.value; document.getElementById({ p: 'pl', e: 'el' }[tab] || 'ql').innerHTML = { p: clues, e: polls }[tab]?.() ?? list(); return; }
     if (d.p === 'lv') { C.clues.find(x => x.id === d.id).lv = +t.value; return save(); }
     if (d.c === 'lv') { C.categories.find(x => x.id === d.id).lv = +t.value; return save(); }
     if (t.id === 'f-theme') { filter = t.value; document.getElementById('ql').innerHTML = list(); }
@@ -97,6 +111,6 @@ window.Admin = (() => {
     if (d.s) { C.settings[d.s] = t.type === 'checkbox' ? t.checked : t.value; save(); if (t.type !== 'checkbox') t.value = C.settings[d.s]; }
   }
   const input = e => { if (e.target.id === 'f-find') { find = e.target.value; document.getElementById('ql').innerHTML = list(); } };
-  const input2 = e => { if (e.target.id === 'f-findp') { find = e.target.value; document.getElementById('pl').innerHTML = clues(); } else input(e); };
+  const input2 = e => { if (e.target.id === 'f-finde') { find = e.target.value; document.getElementById('el').innerHTML = polls(); return; } if (e.target.id === 'f-findp') { find = e.target.value; document.getElementById('pl').innerHTML = clues(); } else input(e); };
   return { loadLocal, click, submit, change, input: input2, open(el, h, t) { box = el; H = h; toast = t; if (demo()) C = loadLocal(); draw(); } };
 })();
