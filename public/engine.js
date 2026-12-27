@@ -43,7 +43,7 @@
 
   class Room {
     constructor(code, getContent, onChange) {
-      Object.assign(this, { code, getContent, onChange, players: [], phase: 'lobby', round: 0, gen: 0,
+      Object.assign(this, { code, getContent, onChange, players: [], rains: [], phase: 'lobby', round: 0, gen: 0,
         cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0 }, used: { letters: new Set(), clues: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
     }
     P(id) { return this.players.find(p => p.id === id); }
@@ -94,7 +94,7 @@
       if (!this.live().length) return 'Falta al menos un jugador';
       this.order = this.cfg.mode === 'mix' ? av : av.filter(m => m === this.cfg.mode);
       if (!this.order.length) return 'Falta contenido para este juego. Agrégalo en Administrar';
-      this.sheet = null; this.players = this.players.filter(p => p.on);
+      this.sheet = null; this.rains = []; this.players = this.players.filter(p => p.on);
       this.players.forEach(p => { p.score = 0; p.gain = 0; }); this.round = 0; this.nextRound();
     }
     // Lo del nivel elegido; si no llega a `min`, se completa con el nivel más cercano.
@@ -112,12 +112,12 @@
       const x = pick(left); set.add(key(x)); return x;
     }
     nextRound() {
-      if (this.round >= this.cfg.rounds) return this.go('final', 0, null);
       if (!this.live().length) { this.paused = true; return this.go('scores', 0, this.nextRound); } // nadie conectado: espera a que alguien vuelva
       this.paused = false;
+      if (this.round >= this.cfg.rounds) return this.rains.length ? this.startGrading() : this.go('final', 0, null);
       const c = this.getContent(); this.s = c.settings; this.round++;
       const ok = this.available().filter(m => this.order.includes(m));
-      if (!ok.length) return this.go('final', 0, null);
+      if (!ok.length) return this.rains.length ? this.startGrading() : this.go('final', 0, null);
       this.mode = ok[(this.round - 1) % ok.length];
       this.players.forEach(p => { p.gain = 0; p.ans = {}; p.choice = null; p.at = 0; });
       Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null });
@@ -160,28 +160,30 @@
       for (const w of String(text ?? '').slice(0, 200).split(',').map(x => clean(x, 40)).filter(Boolean)) {
         if (!fits(w, u.letter)) bad = `“${w}” no empieza con ${u.letter}`;
         else if (u.words.some(x => norm(x.t) === norm(w))) bad = `“${w}” ya está`;
-        else if (u.words.length < 60) { u.words.push({ t: w, by: p.id, votes: new Set(), over: null }); add++; }
+        else if (u.words.length < 60) { u.words.push({ t: w, by: p.id, bad: null }); add++; }
       }
       if (add) this.change(); return bad;
     }
-    wordOk(u, w) {
-      if (w.over !== null) return w.over; const rivals = this.live().filter(p => !p.bot && this.unitOf(p) !== u).length;
-      return !(w.votes.size >= 2 && w.votes.size > rivals / 2);
+    // Se califica al final de la partida, ronda por ronda, y solo las palabras de los rivales.
+    grade(p, k, i) {
+      const u = this.rain?.units[k], w = u?.words[i], mine = this.unitOf(p); if (this.phase !== 'wreview' || !w || !mine || mine === u) return;
+      w.bad = w.bad ? null : p.name; this.change();
     }
-    wordVote(p, k, i, host) {
-      const u = this.rain?.units[k], w = u?.words[i]; if (this.phase !== 'wreview' || !w) return;
-      if (host) w.over = !this.wordOk(u, w); else if (p && this.unitOf(p) !== u) w.votes.has(p.id) ? w.votes.delete(p.id) : w.votes.add(p.id); else return;
-      this.change();
+    startGrading() {
+      this.players.forEach(p => { p.gain = 0; }); Object.assign(this, { mode: 'rain', gi: -1, joker: null, stolen: null, basta: null, q: null, ros: null, cats: [] }); this.nextGrade();
     }
-    endRain() {
-      if (this.phase !== 'wreview') return;
-      this.players.forEach(p => { const u = this.unitOf(p); p.gain = u ? u.words.filter(w => this.wordOk(u, w)).length * this.s.ptsRain : 0; });
-      this.applyJoker(); this.scores();
+    nextGrade() {
+      if (++this.gi < this.rains.length) {
+        this.rain = this.rains[this.gi]; const n = Math.max(...this.rain.units.map(u => u.words.length));
+        return this.go('wreview', Math.min(120, Math.max(this.s.reviewTime * 2, n * 4)) * 1000, this.nextGrade);
+      }
+      this.rains.forEach(R => { this.rain = R; this.players.forEach(p => { p.gain += (this.unitOf(p)?.words.filter(w => !w.bad).length || 0) * this.s.ptsRain * (R.double ? 2 : 1); }); });
+      this.rains = []; this.applyJoker(); this.scores();
     }
     rainView(me) {
-      const R = this.rain, mine = this.unitOf(me), rv = this.phase === 'wreview', hide = this.phase === 'ready' && !R.k;
-      return { cat: hide ? null : R.cat, turns: R.turns, k: R.k, pts: this.s.ptsRain, mine: mine ? R.units.indexOf(mine) : -1, units: R.units.map((u, k) => ({ id: u.id, letter: rv || (k <= R.k && this.phase !== 'ready') ? u.letter : null, n: u.words.length,
-        words: rv || u === mine || (R.turns && k === R.k) ? u.words.map(w => ({ t: w.t, by: w.by, ok: this.wordOk(u, w), votes: w.votes.size, voted: !!me && w.votes.has(me.id) })) : [] })) };
+      const R = this.rain, mine = this.unitOf(me), rv = this.phase === 'wreview', hide = this.phase === 'ready' && !R.k, sum = id => this.rains.reduce((n, x) => n + (x.units.find(u => u.id === id)?.words.length || 0), 0);
+      return { cat: hide ? null : R.cat, g: rv ? { i: this.gi, n: this.rains.length, round: R.round, double: R.double } : null, turns: R.turns, k: R.k, pts: this.s.ptsRain, mine: mine ? R.units.indexOf(mine) : -1, units: R.units.map((u, k) => ({ id: u.id, letter: rv || (k <= R.k && this.phase !== 'ready') ? u.letter : null, n: u.words.length, sum: sum(u.id),
+        words: rv || u === mine || (R.turns && k === R.k) ? u.words.map(w => ({ t: w.t, bad: w.bad })) : [] })) };
     }
 
     /* Rosco: cada letra trae una pista. Una unidad es un equipo, o un jugador si no hay equipos. */
@@ -249,7 +251,7 @@
     endPlay() {
       if (this.phase !== 'play' && this.phase !== 'grace') return;
       if (this.rain) {
-        const R = this.rain; if (!R.turns || R.k >= R.units.length - 1) return this.go('wreview', this.s.reviewTime * 2000, this.endRain);
+        const R = this.rain; if (!R.turns || R.k >= R.units.length - 1) { R.round = this.round; R.double = this.joker === 'double'; this.rains.push(R); return this.go('tally', 6000, this.nextRound); }
         this.letter = R.units[++R.k].letter; this.turn = this.spinner();
         let l = R.letters; if (l.length > 24) l = shuffle(l.filter(x => x !== this.letter)).slice(0, 23).concat(this.letter); this.wheels = [{ items: l, target: l.indexOf(this.letter) }];
         return this.go('ready', 10000, this.spin);
@@ -372,7 +374,7 @@
         case 'draft': if (me) { r.draft(me, m.ans); r.late(me, m.ans); } return;
         case 'submit': if (me) r.submit(me, m); return;
         case 'word': { const e = me && r.word(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
-        case 'wvote': return r.wordVote(me, m.u, m.i, c.host);
+        case 'grade': return void (me && r.grade(me, m.u, m.i));
         case 'rosco': if (me) r.rosco(me, m); return;
         case 'vote': return void r.vote(me, m.pid);
         case 'team': if (me && r.phase === 'lobby' && r.cfg.teams) { me.team = (me.team + 1) % r.cfg.teams; r.change(); } return;

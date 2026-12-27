@@ -70,12 +70,17 @@ t('contenido viejo: conserva lo propio, recibe niveles y las preguntas nuevas', 
   A.equal(u.questions.length, 294); A.equal(u.clues.length, 382); A.equal(u.categories.length, 39); // lo que la persona borró no vuelve
 });
 
-t('lluvia de palabras: letra por equipo, repetidas, votos, anfitrión y suma', () => {
-  const r = make('rain', 6), R = r.rain, [a, b, c, d, , f] = r.players; A.equal(r.cfg.teams, 2); A.ok(R.turns); const [u, w] = R.units, L = u.letter; A.notEqual(L, w.letter); A.equal(r.letter, L);
-  A.equal(r.word(a, `${L}uno, ${L}dos`), ''); A.match(r.word(c, L.toLowerCase() + 'UNO'), /ya está/); A.match(r.word(a, (L === 'A' ? 'B' : 'A') + 'xx'), /no empieza/); r.word(b, L + 'tres'); A.equal(u.words.length, 2);
-  r.endPlay(); A.equal(r.phase, 'ready'); A.equal(r.letter, w.letter); A.equal(r.P(r.turn).team, 1); r.spin(); r.play(); r.word(b, w.letter + 'uno'); r.endPlay(); A.equal(r.phase, 'wreview');
-  r.wordVote(a, 0, 0); A.equal(u.words[0].votes.size, 0); r.wordVote(b, 0, 0); A.ok(r.wordOk(u, u.words[0])); r.wordVote(d, 0, 0); A.ok(!r.wordOk(u, u.words[0])); r.wordVote(null, 1, 0, true); A.ok(!r.wordOk(w, w.words[0])); r.wordVote(a, 9, 9, true);
-  r.players.forEach(p => r.view(p.id)); r.view(null, true); r.endRain(); A.deepEqual(r.players.map(p => p.score), [20, 0, 20, 0, 20, 0]); r.destroy();
+t('lluvia de palabras: se califica al final y solo al rival', () => {
+  const r = make('rain', 4), [a, b, c] = r.players; A.ok(r.rain.turns);
+  for (let n = 1; n <= 2; n++) {
+    const [u, w] = r.rain.units, L = u.letter; A.notEqual(L, w.letter); if (r.phase === 'ready') { r.spin(); r.play(); }
+    A.equal(r.word(a, `${L}uno, ${L}dos`), ''); A.match(r.word(c, L.toLowerCase() + 'UNO'), /ya está/); A.match(r.word(a, (L === 'A' ? 'B' : 'A') + 'xx'), /no empieza/); r.word(b, L + 'tres'); A.equal(u.words.length, 2);
+    r.endPlay(); A.equal(r.phase, 'ready'); A.equal(r.P(r.turn).team, 1); r.spin(); r.play(); r.word(b, w.letter + 'uno'); r.grade(b, 0, 0); A.equal(u.words[0].bad, null);
+    r.endPlay(); A.equal(r.phase, 'tally'); A.equal(r.view(a.id).rain.units[0].sum, 2 * n); A.deepEqual(r.players.map(p => p.score), [0, 0, 0, 0]); r.nextRound();
+  }
+  A.equal(r.phase, 'wreview'); const u = r.rain.units[0]; r.grade(a, 0, 0); r.grade(c, 0, 0); r.grade(null, 0, 0); A.equal(u.words[0].bad, null); r.grade(b, 0, 0); A.equal(u.words[0].bad, b.name); r.grade(b, 0, 1); r.grade(b, 0, 1); r.grade(a, 9, 9);
+  r.players.forEach(p => r.view(p.id)); r.view(null, true); r.rains[1].double = true; r.nextGrade(); A.equal(r.phase, 'wreview'); r.grade(a, 1, 0); r.nextGrade();
+  A.equal(r.phase, 'scores'); A.deepEqual(r.players.map(p => p.score), [100, 20, 100, 20]); r.nextRound(); A.equal(r.phase, 'final'); r.destroy();
 });
 t('lluvia a la vez: nadie ve las palabras de otros', () => {
   const r = make('rain', 2); r.lobby(); r.configure({ turns: false }); r.start(); r.spin(); r.play(); const [a, b] = r.players; r.word(a, r.letter + 'secreta');

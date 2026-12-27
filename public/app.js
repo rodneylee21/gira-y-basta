@@ -75,7 +75,7 @@ const home = () => {
     : `<button class="btn go" data-a="create" data-play="1">Crear sala y jugar</button><button class="btn sky" data-a="create">Usar esto como pantalla grande</button>${window.DEMO ? '' : '<button class="link" data-a="jn">Ya tengo un código</button>'}`}
   </div><button class="link" data-a="admin">Administrar preguntas y ajustes</button></div></div></div>`;
 };
-const top_ = () => `<div class="top"><div><b>${S.code}</b><span class="grow">${S.phase === 'lobby' ? '' : S.phase === 'final' ? 'Final' : `Ronda ${S.round} de ${S.rounds}`}</span><button data-a="mute" aria-pressed="${!!mute}">${mute ? 'Activar sonido' : 'Silenciar'}</button><button data-a="leave">Salir</button></div></div>`;
+const top_ = () => `<div class="top"><div><b>${S.code}</b><span class="grow">${S.phase === 'lobby' ? '' : S.phase === 'final' ? 'Final' : S.phase === 'wreview' ? 'Calificación' : `Ronda ${S.round} de ${S.rounds}`}</span><button data-a="mute" aria-pressed="${!!mute}">${mute ? 'Activar sonido' : 'Silenciar'}</button><button data-a="leave">Salir</button></div></div>`;
 const timer = () => `<div class="time" id="time"><i></i></div>`;
 const hostbar = () => S.host && !['lobby', 'final', 'closing'].includes(S.phase) ? `<div class="hostbar"><div><button class="btn sm" data-a="end">Terminar juego</button><button class="btn sm" data-a="skip">Siguiente</button></div></div>` : '';
 const stk = () => S.me ? `<div class="stk">${STK.map((t, i) => `<button data-a="stk" data-id="${i}">${t}</button>`).join('')}</div>` : '';
@@ -109,7 +109,7 @@ function trivia() {
 }
 /* ---------- Lluvia de palabras ---------- */
 const canRain = () => S.me && S.rain.mine >= 0 && (!S.rain.turns || S.rain.mine === S.rain.k);
-const bag = (k, tap) => S.rain.units[k].words.map((w, i) => { const t = `${h(w.t)}${w.votes && tap !== undefined ? ` <small>${w.votes} en duda</small>` : ''}`; return tap ? `<button class="wd ${w.ok ? '' : 'no'}" data-a="wvote" data-u="${k}" data-id="${i}" aria-pressed="${S.host ? !w.ok : w.voted}">${t}</button>` : `<span class="wd ${w.ok ? '' : 'no'}">${t}</span>`; });
+const bag = (k, tap) => S.rain.units[k].words.map((w, i) => { const t = h(w.t) + (w.bad ? ` <small>anuló ${h(w.bad)}</small>` : ''), c = `class="wd ${w.bad ? 'no' : ''}"`; return tap ? `<button ${c} data-a="grade" data-u="${k}" data-id="${i}" aria-pressed="${!!w.bad}">${t}</button>` : `<span ${c}>${t}</span>`; });
 const rainPlay = () => { const R = S.rain, k = R.turns ? R.k : Math.max(0, R.mine), t = `${h(R.cat)} con ${S.letter}`, jk = S.joker ? `<b>${JOK[S.joker]}</b>` : '';
   return canRain() ? `<div class="wrap" style="padding-top:0"><div class="sticky"><div style="margin:0 -16px">${timer()}</div><div class="play" style="padding-top:10px"><div class="letter" style="width:70px;font-size:48px">${S.letter}</div><div style="flex:1"><h3>${t}</h3>${jk}</div><div class="secs"></div></div></div>
     <form id="lf" autocomplete="off" class="duo" style="grid-template-columns:1fr auto"><input id="la" maxlength="80" aria-label="Escribe una palabra" placeholder="Escribe y envía" autocorrect="off" spellcheck="false" enterkeyhint="send"><button class="btn go" style="min-height:58px">Apuntar</button></form><p id="rs" class="nope" style="text-align:center;min-height:26px;font-weight:800"></p><div class="row"><span class="big" id="ln" style="font-size:44px"></span><b>palabras de ${h(unit(k).name)}</b></div><div class="bag" id="lb"></div></div>`
@@ -120,7 +120,9 @@ function rainPatch() {
   if (open) { const n = R.units[k].n; $('#ln').textContent = n; if (n > lastN) beep(620 + n * 30, .09); lastN = n; $('#lb').innerHTML = bag(k).reverse().join(''); }
   else $('#lb').innerHTML = R.units.map((u, i) => `<span class="wd" style="background:${unit(i).c};color:#fff">${h(unit(i).name)}: ${u.n}</span>`).join('');
 }
-const wreview = () => { const R = S.rain; return `${timer()}<div class="wrap"><h2 style="text-align:center">${h(R.cat)}: ¿cuáles valen?</h2><p style="text-align:center">${S.host ? 'Toca una palabra para anularla o aceptarla.' : 'Toca las palabras de otros que no valgan.'}</p><div class="g2">${R.units.map((u, k) => { const ok = u.words.filter(w => w.ok).length; return `<section class="card" style="border-top:12px solid ${unit(k).c}"><div class="row between"><h3>${h(unit(k).name)} con ${u.letter}</h3><span class="big" style="font-size:26px">${ok} · ${ok * R.pts}</span></div><div class="bag" style="margin-top:12px">${bag(k, !!(S.host || S.me && R.mine !== k)).join('') || '<p>Ninguna palabra esta vez.</p>'}</div></section>`; }).join('')}</div>${stk()}</div>`; };
+const tally = () => { const U = S.rain.units.map((u, k) => ({ u, k })).sort((a, b) => b.u.sum - a.u.sum); return `${timer()}<div class="wrap mid"><h2>¡Palabras guardadas!</h2><div class="rank">${U.map(({ u, k }) => `<div class="rk" style="background:${unit(k).c};color:#fff">${h(unit(k).name)}<span class="s">${u.sum}</span><small>+${u.n} en esta ronda</small></div>`).join('')}</div><p>Se califican al terminar todas las rondas.</p>${stk()}</div>`; };
+const wreview = () => { const R = S.rain, can = k => !!S.me && R.mine >= 0 && R.mine !== k, pts = R.pts * (R.g.double ? 2 : 1), U = R.units.map((u, k) => ({ u, k })).sort((a, b) => can(b.k) - can(a.k));
+  return `${timer()}<div class="wrap"><div style="text-align:center"><h2>${S.me ? 'Califica al rival' : 'Los rivales califican'}</h2><p><b>${h(R.cat)}</b>${R.g.n > 1 ? ` · lista ${R.g.i + 1} de ${R.g.n}` : ''}${R.g.double ? ' · puntos dobles' : ''}</p><p>${S.me ? 'Toca las palabras del rival que no valgan. Toca otra vez para aceptarlas.' : 'Cada equipo revisa en su celular las palabras del otro.'}</p></div><div class="g2">${U.map(({ u, k }) => { const ok = u.words.filter(w => !w.bad).length; return `<section class="card" style="border-top:12px solid ${unit(k).c}"><div class="row between"><h3>${h(unit(k).name)} con ${u.letter}</h3><span class="big" style="font-size:26px">${ok} · ${ok * pts}</span></div>${k === R.mine && S.me ? `<p>${S.cfg.teams ? 'Tu equipo' : 'Tus palabras'}: las califica el rival.</p>` : ''}<div class="bag" style="margin-top:12px">${bag(k, can(k)).join('') || '<p>Ninguna palabra esta vez.</p>'}</div></section>`; }).join('')}</div>${stk()}</div>`; };
 
 /* ---------- Rosco ---------- */
 const unit = k => { const u = (S.ros || S.rain).units[k]; return S.cfg.teams ? { name: 'Equipo ' + TEAM[u.id][0], c: TEAM[u.id][1] } : { name: P(u.id).name, c: '#2b1038' }; };
@@ -157,11 +159,11 @@ function final() {
   const win = t ? (t[1]?.s === t[0].s ? '¡Empate entre equipos!' : `¡Gana el equipo ${t[0].n}!`) : l.length > 1 && l[1].score === l[0].score ? '¡Empate en la cima!' : l[0] ? `¡Gana ${h(l[0].name)}!` : 'Fin';
   return `<div class="wrap mid">${Array.from({ length: 26 }, (_, i) => `<i class="confetti" style="left:${(i * 37) % 100}%;background:${['#f0324f', '#0a7186', '#fff', '#6b2fa0'][i % 4]};animation-delay:-${(i * .53) % 3.4}s"></i>`).join('')}<h1>${win}</h1><div class="podium">${pod.map(([i, ht, c]) => `<div>${face(l[i].av)}${h(l[i].name)}<br>${l[i].score}<i style="height:${ht}px;background:${c}">${l.findIndex(x => x.score === l[i].score) + 1}</i></div>`).join('')}</div>${teamRank()}${l.length > 3 ? rank(3, false) : ''}${S.host ? '<button class="btn go wide narrow" data-a="lobby">Jugar otra vez</button>' : '<p>El anfitrión puede empezar otra partida.</p>'}${stk()}</div>`;
 }
-const VIEWS = { wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
+const VIEWS = { tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
 function draw() {
   if (location.hash === '#admin') { if (key !== 'admin') { key = 'admin'; Admin.open(app, h, toast); } return; }
   if (page === 'home' || !S) { key = 'home'; app.innerHTML = home(); return; }
-  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain, ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.review?.i ?? '');
+  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain, ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
   const isNew = k !== key, was = key; key = k;
   if (writing && !isNew) return patch();
   if (ros && !isNew) return roscoPatch();
@@ -222,7 +224,7 @@ app.addEventListener('click', e => {
     admin() { save(); location.hash = 'admin'; }, mute() { mute = !mute; store.set('mute', mute); b.textContent = mute ? 'Activar sonido' : 'Silenciar'; b.setAttribute('aria-pressed', mute); },
     leave() { if (sure(b)) { send('leave'); if (/^#[a-z]{4}$/i.test(location.hash)) history.replaceState(null, '', location.pathname); } },
     mode() { send('config', { mode: id }); }, rounds() { send('config', { rounds: +id }); }, teams() { send('config', { teams: +id }); }, team() { send('team'); }, bot() { send('bot'); }, kick() { if (sure(b)) send('kick', { pid: id }); },
-    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, wvote() { send('wvote', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
+    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, grade() { send('grade', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
     pass() { if (S.ros?.q) { send('rosco', { i: S.ros.q.i, pass: true }); $('#ra').focus(); } },
     start() { send('start'); }, spin() { send('spin'); }, skip() { send('skip', { gen: S.gen }); }, end() { if (sure(b)) send('lobby'); }, lobby() { send('lobby'); },
     opt() { send('submit', { choice: +id }); beep(600); buzz(30); }, vote() { send('vote', { pid: id }); }, judge() { send('judge', { pid: id }); }, stk() { send('sticker', { i: +id }); }
