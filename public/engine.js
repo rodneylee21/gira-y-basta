@@ -31,7 +31,7 @@
       .filter(x => x.theme && x.text && x.options.length === 4 && x.options.every(Boolean));
     const clues = arr(c.clues).slice(0, 5000).map(x => ({ id: id(x?.id), text: clean(x?.text, 160), answer: clean(x?.answer, 80), lv: lv(x) })).filter(x => x.text && /^[A-ZÑ]$/.test(letterOf(x.answer)));
     const s = c.settings || {}, num = (k, d, a, b) => { const v = Math.round(Number(s[k])); return s[k] !== '' && s[k] != null && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
-    return { v: 2, letters, categories, questions, clues, settings: {
+    return { v: 3, letters, categories, questions, clues, settings: {
       classicCount: num('classicCount', 6, 2, 12),
       rainTime: num('rainTime', 30, 10, 180), ptsRain: num('ptsRain', 20, 0, 1000),
       roscoTime: num('roscoTime', 60, 20, 300), roscoLetters: num('roscoLetters', 10, 5, 27), ptsRosco: num('ptsRosco', 50, 0, 1000),

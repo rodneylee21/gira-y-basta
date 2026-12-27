@@ -40,8 +40,8 @@ t('rosco por turnos: pasa, acierta, falla, corrige y suma al equipo', () => {
   A.deepEqual(r.players.map(p => p.score), [500, 0, 500, 0]); r.destroy();
 });
 t('rosco individual y banco de pistas', () => {
-  const { matches, letterOf } = require('../public/engine.js'), c = cleanContent(DEFAULT_CONTENT); A.equal(c.clues.length, 220);
-  const n = {}; c.clues.forEach(q => { const l = letterOf(q.answer); n[l + q.lv] = (n[l + q.lv] || 0) + 1; }); A.deepEqual(new Set(Object.values(n)), new Set([5, 3])); A.equal(Object.keys(n).length, 60);
+  const { matches, letterOf } = require('../public/engine.js'), c = cleanContent(DEFAULT_CONTENT); A.equal(c.clues.length, 382);
+  const n = {}; c.clues.forEach(q => { const l = letterOf(q.answer); n[l + q.lv] = (n[l + q.lv] || 0) + 1; }); A.ok(Object.values(n).every(x => x >= 3)); A.equal(Object.keys(n).length, 60);
   A.ok(matches('el elefamte', 'Elefante')); A.ok(matches('tele', 'Televisión/Tele')); A.ok(!matches('oro', 'Oso')); A.ok(!matches('', 'Oso'));
   const r = make('rosco', 1); A.equal(r.ros.turns, false); r.lobby(); r.addPlayer('Z', 1); r.configure({ teams: 0 }); r.start(); A.ok(r.ros.shared); r.spin(); r.play(); A.equal(r.ros.units.length, 2);
   r.addPlayer('Tarde', 1); r.players.forEach(p => r.view(p.id)); r.view(null, true); r.endPlay(); r.view(r.players[2].id); r.endRosco(); r.destroy();
@@ -49,7 +49,7 @@ t('rosco individual y banco de pistas', () => {
 
 t('niveles: cada juego usa el elegido y completa con el más cercano', () => {
   const c = cleanContent(DEFAULT_CONTENT), by = k => new Map(c[k].map(x => [x.text || x.name, x.lv]));
-  A.equal(c.questions.length, 96); c.questions.forEach(q => A.equal(new Set(q.options).size, 4, q.text));
+  A.equal(c.questions.length, 299); c.questions.forEach(q => A.equal(new Set(q.options).size, 4, q.text));
   const themes = new Set(c.questions.map(q => q.theme)); for (const l of [1, 2, 3]) A.equal(new Set(c.questions.filter(q => q.lv === l).map(q => q.theme)).size, themes.size);
   for (const level of [1, 2, 3]) for (const mode of ['classic', 'quick', 'trivia', 'rosco']) {
     const r = new Room('T', () => c, () => {}); for (let i = 0; i < 4; i++) r.addPlayer('J', i); r.configure({ mode, level, rounds: 30, teams: 2 }); r.start(); const seen = new Set(), sheet = r.cats;
@@ -64,8 +64,10 @@ t('niveles: cada juego usa el elegido y completa con el más cercano', () => {
 });
 t('contenido viejo: conserva lo propio, recibe niveles y las preguntas nuevas', () => {
   const { upgrade } = require('../public/content.js'), old = { letters: ['A'], categories: [{ id: 'c1', name: 'Nombre', classic: true }], questions: [{ id: 'x', theme: 'Familia', text: 'Mía', options: ['1', '2', '3', '4'] }], settings: { quickTime: 33 } };
-  const c = cleanContent(upgrade(old)); A.equal(c.settings.quickTime, 33); A.equal(c.questions[0].text, 'Mía'); A.equal(c.questions.length, 49); A.equal(c.categories.length, 7); A.equal(c.categories[0].lv, 1); A.equal(c.clues.length, 220);
+  const c = cleanContent(upgrade(old)); A.equal(c.settings.quickTime, 33); A.equal(c.questions[0].text, 'Mía'); A.equal(c.questions.length, 252); A.equal(c.categories.length, 28); A.equal(c.categories[0].lv, 1); A.equal(c.clues.length, 382);
   A.equal(upgrade(c), c);
+  const D = cleanContent(DEFAULT_CONTENT), v2 = { ...D, v: 2, questions: D.questions.slice(5, 96), clues: D.clues.slice(0, 220), categories: D.categories.slice(0, 18) }, u = cleanContent(upgrade(v2));
+  A.equal(u.questions.length, 294); A.equal(u.clues.length, 382); A.equal(u.categories.length, 39); // lo que la persona borró no vuelve
 });
 
 t('lluvia de palabras: letra por equipo, repetidas, votos, anfitrión y suma', () => {
