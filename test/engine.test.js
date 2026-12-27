@@ -134,4 +134,15 @@ t('dibuja y adivina: palabra secreta, trazos, puntos y equipos', () => {
   A.deepEqual(who.sort(), [0, 1]); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
   const z = party('draw', 2); z.spin(); z.play(); z.remove(z.dr.who); z.view(z.players[0].id); z.endPlay(); z.view(null, true); z.destroy();
 });
-t('la mezcla incluye los ocho juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 8); A.equal(party('mix', 1).order.length, 6); });
+t('la mezcla incluye los nueve juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 9); A.equal(party('mix', 1).order.length, 6); });
+t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
+  const c = cleanContent(DEFAULT_CONTENT); A.equal(c.secrets.length, DEFAULT_CONTENT.secrets.length); A.equal(new Set(c.secrets.map(q => q.cat + q.word)).size, c.secrets.length); A.match(party('spy', 2).e, /3 jugadores/);
+  const run = (n = 3) => { const r = party('spy', n); r.spin(); r.play(); const G = r.sp, imp = r.P(G.who), crew = r.players.filter(p => p !== imp); return { r, G, imp, crew, w: G.word.split('/')[0] }; };
+  { const { r, G, imp, crew, w } = run(); A.equal(r.view(imp.id).sp.word, null); A.equal(r.view(imp.id).sp.role, 'imp'); A.equal(r.view(crew[0].id).sp.word, w); A.ok(!JSON.stringify(r.view(crew[0].id)).includes('"who"')); A.equal(r.view(null, true).sp.word, null); A.ok(!JSON.stringify(r.view(null, true).sp).includes(JSON.stringify(w)));
+    r.nextClue(); let i = 0; while (r.phase === 'iclue') { const p = r.P(r.speaker()), o = r.players.find(q => q !== p); r.clue(o, 'fuera de turno'); A.equal(G.clues.length, i); if (p !== imp) A.match(r.clue(p, w), /No puedes/); if (i) A.match(r.clue(p, 'pista 0'), /ya la dieron/); r.clue(p, 'pista ' + i++); } A.equal(i, 6); A.equal(r.phase, 'ivote');
+    r.accuse(imp, imp.id); A.deepEqual(G.votes, {}); crew.forEach(p => r.accuse(p, imp.id)); A.equal(r.view(crew[0].id).sp.votes, undefined); r.accuse(imp, crew[0].id); A.equal(r.phase, 'ilast'); A.equal(r.view(imp.id).sp.word, null); r.unmask(crew[0], w); A.equal(r.phase, 'ilast'); r.unmask(imp, w); A.equal(r.phase, 'ireveal'); A.equal(imp.gain, 100); A.ok(crew.every(p => p.gain === 100)); r.view(null, true); r.scores(); r.nextRound(); A.equal(r.phase, 'ready'); r.destroy(); }
+  { const { r, imp, crew } = run(); r.go('ivote', 0, null); r.accuse(crew[0], imp.id); r.accuse(crew[1], crew[0].id); r.endVotes(); A.equal(r.phase, 'ireveal'); A.deepEqual([imp.gain, crew[0].gain, crew[1].gain], [200, 100, 0]); r.destroy(); }
+  { const { r, imp, crew } = run(4); r.go('ivote', 0, null); crew.forEach(p => r.accuse(p, imp.id)); r.remove(imp.id); A.equal(r.phase, 'ireveal'); r.view(crew[0].id); r.destroy(); }
+  { const { r } = run(4); r.players.forEach(p => r.setOn(p.id, false)); r.nextClue(); A.equal(r.phase, 'ivote'); r.endVotes(); r.scores(); r.nextRound(); A.ok(r.paused); r.view(null, true); r.destroy(); }
+  const old = { ...c, v: 5, about: c.about.slice(0, 3) }; delete old.secrets; const u = cleanContent(require('../public/content.js').upgrade(old)); A.equal(u.about.length, 3); A.equal(u.secrets.length, c.secrets.length);
+});

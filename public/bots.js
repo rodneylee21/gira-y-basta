@@ -15,6 +15,7 @@
     'Marca': 'Adidas Bimbo Colgate Disney Ford Gucci Honda Ikea Jeep Lego Mazda Nike Omega Pepsi Rolex Samsung Toyota Visa'
   };
   const plan = new WeakMap();
+  const HINTS = { Comida: 'Rico,Lo como seguido,Se comparte,Mejor calientito,Engorda,Lo venden en todas partes,Mi abuela lo prepara', Animales: 'Tiene ojos bonitos,Come mucho,A los niños les gusta,Vive en grupo,Lo vi en la tele,Corre', Lugares: 'Hay mucha gente,Fui el mes pasado,Hay que hacer fila,Mejor con amigos,Es grande,Hace ruido', 'Comida ecuatoriana': 'Bien nuestro,Con ají,Para el domingo,Cura el chuchaqui,Me da hambre,Típico', 'Lugares del Ecuador': 'Quiero volver,Lindas fotos,Llegan turistas,Fui en bus,Se come rico', Fiestas: 'Hay música,Todos se reúnen,Se gasta mucho,Me pongo feliz,Hay comida' };
   // Dibujos sencillos para los jugadores de prueba: [color, x, y, x, y, ...]
   const ring = (c, x, y, a, b = a, n = 24) => [c, ...Array.from({ length: n + 1 }, (_, i) => [x + a * Math.cos(i * 2 * Math.PI / n), y + b * Math.sin(i * 2 * Math.PI / n)]).flat().map(Math.round)];
   const DOODLES = {
@@ -34,6 +35,12 @@
       const V = room.sv, solo = u => { const t = room.live().filter(p => room.unitOf(p) === u); return t.length && t.every(p => p.bot) ? t : null; }, any = a => a[Math.floor(Math.random() * a.length)];
       if (room.phase === 'buzz') { const t = V.units.map(solo).filter(Boolean); if (t.length) at(6000 + Math.random() * 6000, () => room.buzz(any(any(t)))); return; }
       const t = solo(V.units[room.phase === 'steal' ? V.to : V.k]); if (t) at(2500 + Math.random() * 3000, () => { const left = V.ans.filter(a => !a.open); room.say(any(t), Math.random() < .62 && left.length ? any(left).t.split('/')[0] : any(['Un elefante', 'La luna', 'Un robot', 'Pantuflas mágicas'])); }); return;
+    }
+    const G = room.sp; if (G) {
+      const any = a => a[Math.floor(Math.random() * a.length)];
+      if (room.phase === 'iclue' && room.P(room.speaker())?.bot) { const l = (HINTS[G.cat] || 'Me gusta,Es conocido,Lo he visto,Me recuerda a mi familia,Depende del día,Hay de varios tipos').split(',').filter(x => !G.clues.some(y => y.text === x)); at(2500 + Math.random() * 3000, () => room.clue(room.P(room.speaker()), any(l.length ? l : ['Difícil de explicar ' + G.k]))); }
+      if (room.phase === 'ivote') act.filter(p => room.inSpy(p)).forEach(p => at(4000 + Math.random() * 9000, () => room.accuse(p, p.id !== G.who && Math.random() < .4 ? G.who : any(G.order.filter(i => i !== p.id)))));
+      if (room.phase === 'ilast' && room.P(G.who)?.bot) at(5000, () => room.unmask(room.P(G.who), Math.random() < .35 ? G.word.split('/')[0] : 'Ni idea')); return;
     }
     const D = room.dr, drawer = D && room.P(D.who)?.bot;
     if (drawer && room.phase === 'spin') { const k = Object.keys(DOODLES); D.word = k[Math.floor(Math.random() * k.length)]; return; }

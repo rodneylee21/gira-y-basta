@@ -5,7 +5,7 @@ const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('gyb-' + k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('gyb-' + k) : localStorage.setItem('gyb-' + k, JSON.stringify(v)); } catch {} } };
 const COL = ['#d92846', '#0a7186', '#6b2fa0', '#c25400', '#157a43', '#b01e78', '#2456b8', '#8a5a00'];
 const TEAM = [['Rojo', '#d92846'], ['Azul', '#2456b8'], ['Verde', '#157a43'], ['Morado', '#6b2fa0']];
-const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'], survey: ['100 personas dicen', 'Adivinen las respuestas más populares. Tres errores y el rival roba'], know: ['¿Cuánto me conoces?', 'Una persona responde sobre sí misma y los demás adivinan'], draw: ['Dibuja y adivina', 'Uno dibuja en su celular, se ve en la TV y los demás adivinan'] };
+const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'], survey: ['100 personas dicen', 'Adivinen las respuestas más populares. Tres errores y el rival roba'], know: ['¿Cuánto me conoces?', 'Una persona responde sobre sí misma y los demás adivinan'], draw: ['Dibuja y adivina', 'Uno dibuja en su celular, se ve en la TV y los demás adivinan'], spy: ['El impostor', 'Todos saben la palabra secreta menos uno. Descúbranlo. De 3 en adelante'] };
 const LEVEL = ['Mixto', 'Fácil', 'Medio', 'Difícil'], lvl = () => S.cfg.level ? ' · ' + LEVEL[S.cfg.level] : '';
 const JOK = { double: 'Comodín: puntos dobles', flash: 'Comodín: ronda relámpago', steal: 'Comodín: el mejor roba 100 puntos' };
 const STK = ['Jajaja', '¡Eso!', '¡Uy!', 'Trampa', '¡Dale!', 'GG'];
@@ -43,7 +43,7 @@ function onMsg(m) {
   else if (m.t === 'joined') { store.set('room', { code: m.code, token: m.token }); page = 'room'; try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} }
   else if (m.t === 'gone') { store.set('room', null); S = null; joined = false; key = ''; if (page === 'room') page = 'home'; if (m.text) toast(m.text); draw(); }
   else if (m.t === 'error') toast(m.text);
-  else if (m.t === 'nope') { const e = $('#rs'); if (e) { e.textContent = m.text; beep(220, .12); } }
+  else if (m.t === 'nope') { const e = $('#rs'); if (e) { e.classList.add('nope'); e.textContent = m.text; beep(220, .12); } }
   else if (m.t === 'ink') inkIn(m);
   else if (m.t === 'sticker') sticker(m);
 }
@@ -93,7 +93,7 @@ function ready() {
   const mine = S.turn === S.me, p = P(S.turn), R = S.rain, tm = R?.turns ? `<div class="banner" style="background:${TEAM[R.units[R.k].id][1]};font-size:24px">Equipo ${TEAM[R.units[R.k].id][0]}${R.cat ? ': ' + h(R.cat) : ''}</div>` : '';
   return `<div class="wrap mid"><h2>${MODES[S.mode][0]}${lvl()}</h2>${tm}${wheel(S.wheels)}${mine ? '<button class="btn go wide narrow wait" data-a="spin">¡Girar la ruleta!</button>' : `<div class="row" style="justify-content:center">${face(p.av)}<h3>Le toca girar a ${h(p.name)}</h3></div>${S.host ? '<button class="btn sm" data-a="spin">Girar por ' + h(p.name) + '</button>' : ''}`}</div>`;
 }
-const result = () => S.star ? `¡Le toca a ${h(S.star.name)}!` : S.dr ? `¡Dibuja ${h(S.dr.name)}!` : S.mode === 'trivia' ? h(S.theme) : S.mode === 'rosco' ? `¡Empezamos por la ${S.letter}!` : S.mode === 'rain' ? `${h(S.rain.cat)} con ${S.letter}` : S.mode === 'quick' ? `${h(S.cats[0].name)} con ${S.letter}` : `¡Con la ${S.letter}!`;
+const result = () => S.sp ? `Tema: ${h(S.sp.cat)}` : S.star ? `¡Le toca a ${h(S.star.name)}!` : S.dr ? `¡Dibuja ${h(S.dr.name)}!` : S.mode === 'trivia' ? h(S.theme) : S.mode === 'rosco' ? `¡Empezamos por la ${S.letter}!` : S.mode === 'rain' ? `${h(S.rain.cat)} con ${S.letter}` : S.mode === 'quick' ? `${h(S.cats[0].name)} con ${S.letter}` : `¡Con la ${S.letter}!`;
 const spin = () => `<div class="wrap mid"><h2>${MODES[S.mode][0]}${lvl()}</h2>${wheel(S.wheels)}<div style="min-height:110px;display:grid;gap:8px;justify-items:center"><h2 class="pop late">${result()}</h2>${S.joker ? `<div class="banner pop late">${JOK[S.joker]}</div>` : ''}</div></div>`;
 function words() {
   const p = S.me, quick = S.mode === 'quick', jk = S.joker ? `<b>${JOK[S.joker]}</b>` : '';
@@ -131,6 +131,19 @@ function rainPatch() {
 const tally = () => { const U = S.rain.units.map((u, k) => ({ u, k })).sort((a, b) => b.u.sum - a.u.sum); return `${timer()}<div class="wrap mid"><h2>¡Palabras guardadas!</h2><div class="rank">${U.map(({ u, k }) => `<div class="rk" style="background:${unit(k).c};color:#fff">${h(unit(k).name)}<span class="s">${u.sum}</span><small>+${u.n} en esta ronda</small></div>`).join('')}</div><p>Se califican al terminar todas las rondas.</p>${stk()}</div>`; };
 const wreview = () => { const R = S.rain, can = k => !!S.me && R.mine >= 0 && R.mine !== k, pts = R.pts * (R.g.double ? 2 : 1), U = R.units.map((u, k) => ({ u, k })).sort((a, b) => can(b.k) - can(a.k));
   return `${timer()}<div class="wrap"><div style="text-align:center"><h2>${S.me ? 'Califica al rival' : 'Los rivales califican'}</h2><p><b>${h(R.cat)}</b>${R.g.n > 1 ? ` · lista ${R.g.i + 1} de ${R.g.n}` : ''}${R.g.double ? ' · puntos dobles' : ''}</p><p>${S.me ? 'Toca las palabras del rival que no valgan. Toca otra vez para aceptarlas.' : 'Cada equipo revisa en su celular las palabras del otro.'}</p></div><div class="g2">${U.map(({ u, k }) => { const ok = u.words.filter(w => !w.bad).length; return `<section class="card" style="border-top:12px solid ${unit(k).c}"><div class="row between"><h3>${h(unit(k).name)} con ${u.letter}</h3><span class="big" style="font-size:26px">${ok} · ${ok * pts}</span></div>${k === R.mine && S.me ? `<p>${S.cfg.teams ? 'Tu equipo' : 'Tus palabras'}: las califica el rival.</p>` : ''}<div class="bag" style="margin-top:12px">${bag(k, can(k)).join('') || '<p>Ninguna palabra esta vez.</p>'}</div></section>`; }).join('')}</div>${stk()}</div>`; };
+
+/* ---------- El impostor ---------- */
+let peek = false;
+const pn = id => h(P(id)?.name || 'Alguien');
+const secret = () => { const G = S.sp; if (!S.me) return ''; if (!G.role) return '<p>Entras en la próxima ronda.</p>'; // mismo aspecto para todos, así nadie se delata si le ven la pantalla
+  return `<button class="secret" data-a="peek" aria-pressed="${peek}">${!peek ? '<b>Toca para ver tu secreto</b><small>Que nadie más lo vea</small>' : G.role === 'imp' ? `<b>Eres el impostor</b><small>Tema: ${h(G.cat)}. Disimula. Toca para ocultar</small>` : `<b>${h(G.word)}</b><small>Tema: ${h(G.cat)}. Toca para ocultar</small>`}</button>`; };
+const hints = () => { const G = S.sp; return G.clues.length ? `<div class="hints">${G.order.map(id => ({ id, l: G.clues.filter(x => x.id === id) })).filter(x => x.l.length).map(x => `<div>${P(x.id) ? face(P(x.id).av) : ''}<span><small>${h(x.l[0].name)}</small>${x.l.map(y => h(y.text)).join(' · ')}</span></div>`).join('')}</div>` : ''; };
+const ilook = () => `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><h2>El tema es ${h(S.sp.cat)}</h2>${S.me ? secret() : '<h3>Miren su secreto en el celular. Alguien de aquí es el impostor</h3>'}${S.joker ? `<b>${JOK[S.joker]}</b>` : ''}<div class="secs"></div></div>`;
+const iclue = () => { const G = S.sp, mine = G.turn === S.me; return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}" style="justify-content:flex-start"><div class="row wide between"><b>Tema: ${h(G.cat)}${G.laps > 1 ? ` · vuelta ${G.lap} de ${G.laps}` : ''}</b><div class="secs"></div></div>${mine ? '<h2>Te toca dar una pista</h2>' : `<div class="row" style="justify-content:center">${P(G.turn) ? face(P(G.turn).av) : ''}<h2>Pista de ${pn(G.turn)}</h2></div>`}${secret()}
+  ${mine ? '<form id="hf" autocomplete="off" class="duo wide" style="grid-template-columns:1fr auto"><input id="ha" maxlength="40" aria-label="Tu pista" placeholder="Una palabra o frase corta" autocorrect="off" enterkeyhint="send"><button class="btn go" style="min-height:58px">Enviar</button></form><p id="rs" role="status" style="font-weight:800">Ni muy fácil ni muy rara: el impostor también la lee.</p>' : ''}${hints()}</div>`; };
+const ivote = () => { const G = S.sp, can = !!G.role, n = S.players.filter(p => p.done).length; return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}" style="justify-content:flex-start"><div class="row wide between"><b>Discutan en voz alta</b><div class="secs"></div></div><h2>¿Quién es el impostor?</h2>${hints()}${can ? `<div class="sus">${G.order.filter(i => i !== S.me && P(i)).map(i => `<button data-a="accuse" data-id="${i}" aria-pressed="${G.vote === i}">${face(P(i).av)}<b>${pn(i)}</b></button>`).join('')}</div><p>${G.vote ? 'Voto guardado. Puedes cambiarlo hasta que voten todos.' : 'Toca a quien creas que está fingiendo.'}</p>${secret()}` : `<h3>${S.me ? '' : 'Voten en su celular. '}Votos: ${n} de ${G.order.length}</h3>`}</div>`; };
+const ilast = () => { const G = S.sp; return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><h2 class="pop">¡Atraparon a ${h(G.name)}!</h2>${G.role === 'imp' ? '<h3>Última oportunidad: ¿cuál era la palabra?</h3><form id="uf" autocomplete="off" class="duo wide" style="grid-template-columns:1fr auto"><input id="ua" maxlength="60" aria-label="La palabra secreta" placeholder="La palabra era…" autocorrect="off" enterkeyhint="send"><button class="btn go" style="min-height:58px">Enviar</button></form>' : '<h3>Era el impostor. Si adivina la palabra, se lleva puntos</h3>'}<p>Tema: ${h(G.cat)}</p>${hints()}<div class="secs"></div></div>`; };
+const ireveal = () => { const G = S.sp, my = P(S.me), by = {}; Object.entries(G.votes).forEach(([a, b]) => (by[b] ||= []).push(pn(a))); return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><h2 class="pop">${G.caught ? (G.right ? `¡${h(G.name)} adivinó la palabra!` : `¡Atraparon a ${h(G.name)}!`) : `¡${h(G.name)} les engañó!`}</h2><h3>${G.caught ? '' : 'Era el impostor. '}La palabra era: ${h(G.word)}</h3>${G.guess && !G.right ? `<p>${h(G.name)} dijo “${h(G.guess)}”</p>` : ''}${my?.gain ? `<div class="banner pop">+${my.gain}</div>` : ''}<div class="hints">${Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([id, l]) => `<div class="${id === G.who ? 'imp' : ''}">${P(id) ? face(P(id).av) : ''}<span><small>Votaron por ${pn(id)}: ${l.length}</small>${l.join(', ')}</span></div>`).join('') || '<p>Nadie votó.</p>'}</div>${stk()}</div>`; };
 
 /* ---------- Dibuja y adivina ---------- */
 const INKS = [['#2b1038', 'Negro'], ['#e11d48', 'Rojo'], ['#1d5fd0', 'Azul'], ['#15803d', 'Verde'], ['#f59e0b', 'Amarillo'], ['#7c4a1e', 'Café'], ['#ec5fa8', 'Rosado'], ['#ffffff', 'Borrador']], NIB = [7, 16, 34];
@@ -225,18 +238,19 @@ function final() {
   const win = t ? (t[1]?.s === t[0].s ? '¡Empate entre equipos!' : `¡Gana el equipo ${t[0].n}!`) : l.length > 1 && l[1].score === l[0].score ? '¡Empate en la cima!' : l[0] ? `¡Gana ${h(l[0].name)}!` : 'Fin';
   return `<div class="wrap mid">${Array.from({ length: 26 }, (_, i) => `<i class="confetti" style="left:${(i * 37) % 100}%;background:${['#f0324f', '#0a7186', '#fff', '#6b2fa0'][i % 4]};animation-delay:-${(i * .53) % 3.4}s"></i>`).join('')}<h1>${win}</h1><div class="podium">${pod.map(([i, ht, c]) => `<div>${face(l[i].av)}${h(l[i].name)}<br>${l[i].score}<i style="height:${ht}px;background:${c}">${l.findIndex(x => x.score === l[i].score) + 1}</i></div>`).join('')}</div>${teamRank()}${l.length > 3 ? rank(3, false) : ''}${S.host ? '<button class="btn go wide narrow" data-a="lobby">Jugar otra vez</button>' : '<p>El anfitrión puede empezar otra partida.</p>'}${stk()}</div>`;
 }
-const VIEWS = { dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
+const VIEWS = { ilook, iclue, ivote, ilast, ireveal, dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
 function draw() {
   if (location.hash === '#admin') { if (key !== 'admin') { key = 'admin'; Admin.open(app, h, toast); } return; }
   if (page === 'home' || !S) { key = 'home'; app.innerHTML = home(); return; }
-  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain && !S.sv && !S.dr, drw = S.phase === 'play' && !!S.dr, sv = S.phase === 'splay' || S.phase === 'steal', ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
+  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain && !S.sv && !S.dr, drw = S.phase === 'play' && !!S.dr, sv = S.phase === 'splay' || S.phase === 'steal', ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.phase === 'iclue' ? '-' + S.sp.k : '') + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
   const isNew = k !== key, was = key; key = k;
   if (writing && !isNew) return patch();
   if (ros && !isNew) return roscoPatch();
   if (rain && !isNew) return rainPatch();
   if (sv && !isNew) return svPatch();
   if (drw && !isNew) return drawPatch();
-  if (S.phase === 'dreveal' && !isNew) return;
+  if (['dreveal', 'ilook', 'iclue', 'ilast', 'ireveal'].includes(S.phase) && !isNew) return;
+  if (S.phase === 'ready') peek = false;
   if (S.phase === 'spin' && !isNew) return;
   const f = document.activeElement?.dataset, keep = f?.a && !isNew ? `[data-a="${f.a}"]${f.id ? `[data-id="${f.id}"]` : ''}` : '';
   app.innerHTML = top_() + (rain ? rainPlay() : ros ? roscoPlay() : drw ? drawing() : writing ? words() : (VIEWS[S.phase] || trivia)()) + hostbar();
@@ -249,6 +263,7 @@ function draw() {
     if (S.phase === 'final' && was !== 'home') tune(523, 659, 784, 1047, 784, 1047);
   }
   if (drw || S.phase === 'dreveal') { if (drw) ink = []; stroke = null; pend = []; repaint(); if (drw) { drawPatch(); $('#ga')?.focus(); if (S.dr.mine || S.dr.can) buzz([80, 60, 80]); } else if (S.dr.solved.length) tune(523, 659, 784); net.send({ t: 'inkall' }); }
+  if (S.sp && isNew) { $('#ha,#ua')?.focus(); if (S.phase === 'ilook' || S.sp.turn === S.me && S.me) buzz([80, 60, 80]); if (S.phase === 'ilast') tune(523, 659, 784); if (S.phase === 'ireveal' && !S.sp.caught) tune(300, 260, 220); }
   if (sv) { svPatch(); $('#sa')?.focus(); if (canSay()) buzz([80, 60, 80]); }
   if (rain) { lastN = 0; rainPatch(); $('#la')?.focus(); if (canRain()) buzz([80, 60, 80]); }
   if (ros) { roscoPatch(); $('#ra')?.focus(); if (canPlay()) buzz([80, 60, 80]); }
@@ -270,7 +285,7 @@ function check() {
 }
 function sendWord() { const a = $('#la'), t = a.value.trim(); if (!t) return; net.send({ t: 'word', text: t }); a.value = ''; $('#rs').textContent = ''; }
 function tick() {
-  if (!S || !$('.time,.secs')) return; const left = Math.max(0, end - performance.now()), s = Math.ceil(left / 1000), hot = s <= 5 && ['play', 'grace', 'splay', 'steal'].includes(S.phase);
+  if (!S || !$('.time,.secs')) return; const left = Math.max(0, end - performance.now()), s = Math.ceil(left / 1000), hot = s <= 5 && ['play', 'grace', 'splay', 'steal', 'iclue', 'ilast'].includes(S.phase);
   if (S.phase === 'play' && S.rain && left < 300 && $('#la')?.value.trim()) sendWord();
   const t = $('#time'); if (t) { t.firstChild.style.width = (S.total ? left / S.total * 100 : 0) + '%'; t.classList.toggle('hot', hot); }
   app.querySelectorAll('.secs').forEach(e => { e.textContent = s; });
@@ -295,7 +310,7 @@ app.addEventListener('click', e => {
     admin() { save(); location.hash = 'admin'; }, mute() { mute = !mute; store.set('mute', mute); b.textContent = mute ? 'Activar sonido' : 'Silenciar'; b.setAttribute('aria-pressed', mute); },
     leave() { if (sure(b)) { send('leave'); if (/^#[a-z]{4}$/i.test(location.hash)) history.replaceState(null, '', location.pathname); } },
     mode() { send('config', { mode: id }); }, rounds() { send('config', { rounds: +id }); }, teams() { send('config', { teams: +id }); }, team() { send('team'); }, bot() { send('bot'); }, kick() { if (sure(b)) send('kick', { pid: id }); },
-    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, buzz() { send('buzz'); buzz(60); }, swap() { send('swap'); }, undo() { lift(); if (ink.pop()) { repaint(); send('ink', { o: 'undo' }); } }, wipe() { if (sure(b)) { lift(); ink = []; repaint(); send('ink', { o: 'clear' }); delete b.dataset.sure; b.textContent = 'Limpiar'; } },
+    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, buzz() { send('buzz'); buzz(60); }, swap() { send('swap'); }, accuse() { send('accuse', { pid: id }); beep(500); buzz(30); }, peek() { peek = !peek; b.outerHTML = secret(); $('.secret')?.focus(); }, undo() { lift(); if (ink.pop()) { repaint(); send('ink', { o: 'undo' }); } }, wipe() { if (sure(b)) { lift(); ink = []; repaint(); send('ink', { o: 'clear' }); delete b.dataset.sure; b.textContent = 'Limpiar'; } },
     pen() { if (b.dataset.c) pen.c = +b.dataset.c; else pen.w = +b.dataset.w; app.querySelectorAll('[data-a=pen]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c ? +x.dataset.c === pen.c : +x.dataset.w === pen.w)); }, grade() { send('grade', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
     pass() { if (S.ros?.q) { send('rosco', { i: S.ros.q.i, pass: true }); $('#ra').focus(); } },
     start() { send('start'); }, spin() { send('spin'); }, skip() { send('skip', { gen: S.gen }); }, end() { if (sure(b)) send('lobby'); }, lobby() { send('lobby'); },
@@ -305,6 +320,7 @@ app.addEventListener('click', e => {
 app.addEventListener('submit', e => {
   if (location.hash === '#admin') return Admin.submit(e);
   e.preventDefault();
+  if (e.target.id === 'hf' || e.target.id === 'uf') { const a = $('#ha,#ua'), t = a.value.trim(); if (t) net.send({ t: a.id === 'ha' ? 'clue' : 'unmask', text: t }); a.focus(); return; }
   if (e.target.id === 'gf') { const a = $('#ga'), t = a.value.trim(); $('#rs').textContent = ''; if (t) net.send({ t: 'guess', text: t }); a.value = ''; a.focus(); return; }
   if (e.target.id === 'sf') { const a = $('#sa'), t = a.value.trim(); if (t) net.send({ t: 'say', text: t }); a.value = ''; a.focus(); return; }
   if (e.target.id === 'lf') { sendWord(); $('#la').focus(); return; }

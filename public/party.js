@@ -66,7 +66,27 @@
     2: 'Volcán,Isla,Playa,Montaña,Cascada,Puente,Castillo,Iglesia,Escuela,Hospital,Semáforo,Tren,Helicóptero,Cohete,Submarino,Cóndor,Cuy,Llama,Tiburón,Pulpo,Ballena,Cangrejo,Pingüino,Jirafa,Cocodrilo,Dinosaurio,Bruja,Pirata,Payaso,Sirena,Princesa/Reina,Superhéroe,Doctor/Médico,Bombero,Futbolista,Astronauta,Guitarra,Tambor,Piano,Hamaca,Mochila,Escoba,Licuadora,Refrigerador/Refri/Nevera,Lavadora,Encebollado,Ceviche,Choclo/Maíz,Empanada,Piñata,Regalo,Árbol de Navidad,Año viejo/Monigote,Fuegos artificiales,Mapa,Tesoro,Brújula,Ancla,Cactus,Arcoíris',
     3: 'Mitad del Mundo,Galápagos,Chimborazo,Carnaval,Baile,Matrimonio/Boda,Cumpleaños,Pesadilla/Mal sueño,Tráfico/Trancón,Terremoto/Temblor,Apagón,Mudanza,Fiesta sorpresa,Primer beso,Siesta,Chisme,Selfi/Selfie,Videollamada,Ascensor,Escalera eléctrica,Montaña rusa,Rueda moscovita/Rueda de la fortuna,Circo,Museo,Aeropuerto,Gimnasio,Peluquería,Dentista,Ladrón,Detective,Mago,Vampiro,Hombre lobo,Momia,Caperucita Roja,Pinocho,Ola gigante,Eclipse,Gravedad,Invierno,Hambre,Miedo,Vergüenza,Amor imposible,Mala suerte,Final de película,Fútbol,Surf,Pesca,Paracaídas,Campamento,Fogata,Asado/Parrillada,Encebollado con chifles,Sombrero de paja toquilla,Tortuga gigante,Lobo marino,Bus lleno,Fila del banco,Mamá con la chancla'
   };
+  // El impostor: tema:palabras, por nivel
+  const SECRETS = {
+    1: `Comida:Pizza,Helado,Hamburguesa,Arroz,Sopa,Pan,Chocolate,Queso,Huevo,Ensalada
+Animales:Perro,Gato,Vaca,León,Elefante,Mono,Caballo,Pato,Tiburón,Conejo
+Lugares:Playa,Escuela,Hospital,Cine,Parque,Supermercado,Iglesia,Aeropuerto,Estadio,Piscina
+Cosas de la casa:Cama,Televisor/Tele,Refrigerador/Refri,Espejo,Escoba,Licuadora,Ducha,Sillón/Sofá,Ventana,Plancha
+Profesiones:Doctor/Médico,Profesor,Policía,Bombero,Cocinero/Chef,Futbolista,Cantante,Payaso,Peluquero,Taxista`,
+    2: `Comida ecuatoriana:Encebollado,Bolón,Ceviche,Fritada,Hornado,Humita,Llapingacho,Cuy,Fanesca,Guatita
+Lugares del Ecuador:Quito,Guayaquil,Cuenca,Galápagos,Montañita,Baños,Mitad del Mundo,Otavalo,Cotopaxi,Salinas
+Fiestas:Navidad,Carnaval,Año Nuevo,Cumpleaños,Matrimonio/Boda,Bautizo,Quinceañera/Quince años,Día de la Madre,Graduación,Halloween
+Deportes:Fútbol,Tenis,Natación,Ciclismo,Boxeo,Baloncesto/Básquet,Vóley/Ecuavóley,Surf,Karate,Golf
+Transporte:Bus,Avión,Moto,Bicicleta,Tren,Barco,Taxi,Helicóptero,Teleférico,Patineta
+Cosas personales:Celular,Billetera,Perfume,Mochila,Llaves,Reloj,Gafas/Lentes,Zapatos,Peinilla/Peine,Cepillo de dientes`,
+    3: `Momentos:Primera cita,Entrevista de trabajo,Mudanza,Apagón,Temblor/Terremoto,Velorio,Examen,Resaca/Chuchaqui,Reunión de padres,Viaje en bus
+Sentimientos:Celos,Vergüenza,Miedo,Nostalgia,Envidia,Aburrimiento,Orgullo,Nervios,Amor,Enojo/Ira
+Personajes:Drácula,Papá Noel,La Llorona,El Chavo,Cenicienta,Superman,Cleopatra,Simón Bolívar,Pinocho,Sherlock Holmes
+Cosas de la vida:Deudas,Chisme,Siesta,Dieta,Herencia,Secreto,Promesa,Sueño,Suerte,Vacaciones
+Naturaleza:Volcán,Arcoíris,Eclipse,Desierto,Cascada,Selva,Tormenta,Isla,Luna,Neblina`
+  };
+  const DEFAULT_SECRETS = Object.entries(SECRETS).flatMap(([lv, s]) => s.split('\n').flatMap(l => { const [cat, w] = l.split(':'); return w.split(',').map(word => ({ word, cat, lv: +lv })); })).map((x, i) => ({ id: 's' + (i + 1), ...x }));
   const DEFAULT_ABOUT = ABOUT.trim().split('\n').map((l, i) => { const [lv, text, ...options] = l.split('|'); return { id: 'k' + (i + 1), text, options, lv: +lv }; });
   const DEFAULT_DRAWS = Object.entries(WORDS).flatMap(([lv, s]) => s.split(',').map(word => ({ word, lv: +lv }))).map((x, i) => ({ id: 'd' + (i + 1), ...x }));
-  if (typeof module !== 'undefined') module.exports = { DEFAULT_ABOUT, DEFAULT_DRAWS }; else Object.assign(root, { DEFAULT_ABOUT, DEFAULT_DRAWS });
+  if (typeof module !== 'undefined') module.exports = { DEFAULT_ABOUT, DEFAULT_DRAWS, DEFAULT_SECRETS }; else Object.assign(root, { DEFAULT_ABOUT, DEFAULT_DRAWS, DEFAULT_SECRETS });
 })(this);
