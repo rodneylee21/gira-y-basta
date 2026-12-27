@@ -1,6 +1,6 @@
 # Gira y Basta
 
-Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Trivia ruleta, Rosco de letras, Lluvia de palabras y 100 personas dicen. Cada partida elige nivel: fácil, medio, difícil o mixto.
+Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Trivia ruleta, Rosco de letras, Lluvia de palabras, 100 personas dicen, ¿Cuánto me conoces? y Dibuja y adivina. Cada partida elige nivel: fácil, medio, difícil o mixto.
 
     npm install
     ADMIN_PIN=elige-un-pin npm start     # http://localhost:3000

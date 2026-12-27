@@ -15,6 +15,17 @@
     'Marca': 'Adidas Bimbo Colgate Disney Ford Gucci Honda Ikea Jeep Lego Mazda Nike Omega Pepsi Rolex Samsung Toyota Visa'
   };
   const plan = new WeakMap();
+  // Dibujos sencillos para los jugadores de prueba: [color, x, y, x, y, ...]
+  const ring = (c, x, y, a, b = a, n = 24) => [c, ...Array.from({ length: n + 1 }, (_, i) => [x + a * Math.cos(i * 2 * Math.PI / n), y + b * Math.sin(i * 2 * Math.PI / n)]).flat().map(Math.round)];
+  const DOODLES = {
+    Casa: [[0, 300, 650, 300, 350, 700, 350, 700, 650, 300, 650], [1, 260, 350, 500, 150, 740, 350], [5, 450, 650, 450, 480, 550, 480, 550, 650], [2, 340, 420, 410, 420, 410, 490, 340, 490, 340, 420]],
+    Sol: [ring(4, 500, 375, 120), ...Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return [4, ...[150, 230].flatMap(d => [Math.round(500 + d * Math.cos(a)), Math.round(375 + d * Math.sin(a))])]; })],
+    Pez: [ring(2, 460, 375, 200, 110), [2, 650, 375, 790, 270, 790, 480, 650, 375], ring(0, 350, 345, 14, 14, 8)],
+    'Árbol': [[5, 460, 680, 460, 450], [5, 540, 680, 540, 450], ring(3, 500, 300, 190, 160), ring(1, 430, 280, 18, 18, 8), ring(1, 560, 330, 18, 18, 8)],
+    Estrella: [[4, 500, 120, 570, 310, 770, 315, 612, 440, 668, 635, 500, 520, 332, 635, 388, 440, 230, 315, 430, 310, 500, 120]],
+    'Corazón': [[1, 500, 620, 300, 420, 270, 300, 340, 210, 440, 220, 500, 300, 560, 220, 660, 210, 730, 300, 700, 420, 500, 620]],
+    Globo: [ring(1, 500, 270, 130, 160), [0, 500, 430, 480, 520, 520, 600, 490, 700]]
+  };
   function bots(room) {
     const act = room.players.filter(p => p.bot); if (!act.length || plan.get(room) === room.gen) return; plan.set(room, room.gen);
     const gen = room.gen, at = (ms, f) => { const t = setTimeout(() => { if (room.gen === gen && !room.dead) f(); }, ms); t.unref?.(); };
@@ -24,7 +35,14 @@
       if (room.phase === 'buzz') { const t = V.units.map(solo).filter(Boolean); if (t.length) at(6000 + Math.random() * 6000, () => room.buzz(any(any(t)))); return; }
       const t = solo(V.units[room.phase === 'steal' ? V.to : V.k]); if (t) at(2500 + Math.random() * 3000, () => { const left = V.ans.filter(a => !a.open); room.say(any(t), Math.random() < .62 && left.length ? any(left).t.split('/')[0] : any(['Un elefante', 'La luna', 'Un robot', 'Pantuflas mágicas'])); }); return;
     }
+    const D = room.dr, drawer = D && room.P(D.who)?.bot;
+    if (drawer && room.phase === 'spin') { const k = Object.keys(DOODLES); D.word = k[Math.floor(Math.random() * k.length)]; return; }
     if (room.phase !== 'play') return;
+    if (D) {
+      const T = room.total, r = Math.random, g = room.guessers(), human = D.team !== null && g.some(p => !p.bot);
+      if (drawer && DOODLES[D.word]) { let t = 1500; DOODLES[D.word].forEach(([c, ...p]) => { for (let i = 0; i < p.length; i += 4) { const q = p.slice(Math.max(0, i - 2), i + 4), n = !i; at(t += 160, () => { const x = room.ink(room.P(D.who), { p: q, c, w: 1, n }); if (x) room.conns?.forEach(k => k.send(x)); }); } t += 500; }); }
+      g.filter(p => p.bot).forEach(p => { at(T * (.15 + r() * .3), () => room.guess(p, ['Un sombrero', 'Una papa', 'Un ovni', 'Un perro volador'][Math.floor(r() * 4)])); if (r() < (human ? .4 : .75)) at(T * (human ? .75 + r() * .2 : .4 + r() * .45), () => room.guess(p, D.word.split('/')[0])); }); return;
+    }
     if (room.mode === 'rain') return room.rain.units.forEach(u => {
       const team = room.live().filter(p => room.unitOf(p) === u); if (!team.length || team.some(p => !p.bot) || !room.playing(u)) return;
       (W[room.rain.cat] || '').split(' ').filter(w => Engine_fits(w, u.letter)).forEach((w, i) => at(3500 + i * 4000 + Math.random() * 3000, () => room.word(team[i % team.length], w)));
@@ -36,6 +54,7 @@
     });
     act.forEach(p => {
       const T = room.total, r = Math.random;
+      if (room.mode === 'know') return at(T * (.15 + r() * .5), () => room.submit(p, { choice: Math.floor(r() * room.q.options.length) }));
       if (room.mode === 'trivia') return at(T * (.15 + r() * .6), () => room.submit(p, { choice: r() < .6 ? room.q.correct : Math.floor(r() * 4) }));
       const word = c => { const l = (W[c.name] || '').split(' ').filter(w => Engine_fits(w, room.letter)); return r() < .8 && l.length ? l[Math.floor(r() * l.length)] : ''; };
       if (room.mode === 'quick') return at(T * (.25 + r() * .6), () => { const w = word(room.cats[0]); if (w) room.submit(p, { ans: { [room.cats[0].id]: w } }); });

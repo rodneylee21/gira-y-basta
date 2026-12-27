@@ -112,3 +112,26 @@ t('100 personas dicen: turno, errores, robo y puntos', () => {
   r.buzz(a); r.sv.ans.forEach(x => r.say(a, x.t.split('/')[0])); A.equal(r.phase, 'sreveal'); A.equal(a.score, p + 100); r.scores(); r.nextRound(); A.equal(r.phase, 'final'); r.destroy();
   const s = new Room('T', () => c, () => {}); s.addPlayer('Solo', 1); s.configure({ mode: 'survey' }); s.start(); s.buzz(s.players[0]); s.strike(''); s.strike(''); s.strike(''); A.equal(s.phase, 'sreveal'); s.destroy();
 });
+const party = (mode, n, cfg = {}) => { const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const r = new Room('T', () => c, () => {}); for (let i = 0; i < n; i++) r.addPlayer('J' + i, i); r.configure({ mode, rounds: 3, ...cfg }); const e = r.start(); return Object.assign(r, { e }); };
+t('¿Cuánto me conoces?: secreto, puntos y turnos', () => {
+  const c = cleanContent(DEFAULT_CONTENT); A.equal(c.about.length, DEFAULT_CONTENT.about.length); A.ok(c.about.every(q => q.text.includes('{n}') && q.options.length === 4)); A.equal(new Set(c.about.map(q => q.text)).size, c.about.length);
+  A.match(party('know', 1).e, /2 jugadores/); const r = party('know', 3), seen = new Set();
+  for (let i = 0; i < 3; i++) {
+    A.equal(r.phase, 'ready'); A.ok(!('star' in r.view(r.players[0].id))); r.spin(); r.play(); const w = r.P(r.q.who), [a, b] = r.players.filter(p => p !== w); seen.add(w.id); A.ok(r.q.text.includes(w.name));
+    r.submit(w, { choice: 2 }); r.submit(w, { choice: 1 }); const v = r.view(a.id, true); A.equal(v.q.correct, undefined); A.equal(v.choice, null); A.equal(v.q.picks, undefined); r.submit(a, { choice: 9 }); A.equal(a.choice, null); r.submit(a, { choice: 2 }); r.submit(b, { choice: 0 });
+    A.equal(r.phase, 'reveal'); A.deepEqual([w.gain, a.gain, b.gain], [50, 100, 0]); A.equal(r.view(b.id).q.picks.length, 2); r.scores(); r.nextRound();
+  }
+  A.equal(seen.size, 3); A.equal(r.phase, 'final'); r.destroy();
+  const s = party('know', 2); s.spin(); s.play(); s.submit(s.players.find(p => p.id !== s.q.who), { choice: 0 }); s.endPlay(); A.deepEqual(s.players.map(p => p.gain), [0, 0]); s.view(null, true); s.destroy();
+});
+t('dibuja y adivina: palabra secreta, trazos, puntos y equipos', () => {
+  const c = cleanContent(DEFAULT_CONTENT), { norm } = require('../public/engine.js'); A.equal(new Set(c.draws.map(q => norm(q.word))).size, c.draws.length); A.equal(c.draws.length, DEFAULT_CONTENT.draws.length);
+  const r = party('draw', 3); r.spin(); r.play(); const D = r.dr, w = r.P(D.who), [a, b] = r.players.filter(p => p !== w), word = () => D.word.split('/')[0];
+  A.equal(r.view(w.id).dr.word, word()); A.equal(r.view(a.id).dr.word, null); A.equal(r.view(null, true).dr.word, null); const old = D.word; r.swapWord(a); A.equal(D.word, old); r.swapWord(w); A.notEqual(D.word, old); const x = D.word; r.swapWord(w); A.equal(D.word, x);
+  A.equal(r.ink(a, { p: [1, 1], n: true }), undefined); A.deepEqual(r.ink(w, { p: [-5, 9999, 'x', 3], c: 99, w: 1, n: true }).p, [0, 750, 0, 3]); r.ink(w, { p: [5, 5] }); A.equal(D.strokes.length, 1); A.equal(D.strokes[0].p.length, 6); A.equal(r.ink(w, { p: [1] }), undefined); r.ink(w, { o: 'undo' }); A.equal(D.strokes.length, 0); A.equal(D.n, 0);
+  r.guess(w, word()); A.equal(D.solved.length, 0); A.match(r.guess(a, 'zzzz'), /no es/); r.guess(a, word()); A.equal(r.phase, 'play'); r.guess(a, word()); A.equal(D.solved.length, 1); A.ok(!JSON.stringify(r.view(b.id).dr).includes(word())); r.guess(b, word()); A.equal(r.phase, 'dreveal'); A.ok(a.gain >= 100 && b.gain >= 100); A.equal(w.gain, 100); A.equal(r.view(b.id).dr.word, word()); r.destroy();
+  const s = party('draw', 4, { teams: 2 }), who = []; for (let i = 0; i < 2; i++) { s.spin(); s.play(); const E = s.dr, p = s.P(E.who), m = s.players.find(q => q !== p && q.team === p.team), o = s.players.find(q => q.team !== p.team); who.push(p.team); s.guess(o, E.word.split('/')[0]); A.equal(s.phase, 'play'); s.guess(m, E.word.split('/')[0]); A.equal(s.phase, 'dreveal'); A.ok(p.gain && p.gain === m.gain); A.equal(o.gain, 0); s.scores(); s.nextRound(); }
+  A.deepEqual(who.sort(), [0, 1]); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
+  const z = party('draw', 2); z.spin(); z.play(); z.remove(z.dr.who); z.view(z.players[0].id); z.endPlay(); z.view(null, true); z.destroy();
+});
+t('la mezcla incluye los ocho juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 8); A.equal(party('mix', 1).order.length, 6); });

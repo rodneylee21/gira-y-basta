@@ -1,6 +1,6 @@
 // Motor del juego. Es el mismo en el servidor (Node) y en la demo del navegador.
 (function (root) {
-  const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey'];
+  const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw'];
   const JOKERS = ['double', 'flash', 'steal'];
   const SPIN_MS = 4800;
   const rnd = n => Math.floor(Math.random() * n);
@@ -44,8 +44,11 @@
       .filter(x => x.theme && x.text && x.options.length === 4 && x.options.every(Boolean));
     const clues = arr(c.clues).slice(0, 5000).map(x => ({ id: id(x?.id), text: clean(x?.text, 160), answer: clean(x?.answer, 80), lv: lv(x) })).filter(x => x.text && /^[A-ZÑ]$/.test(letterOf(x.answer)));
     const surveys = arr(c.surveys).slice(0, 1000).map(x => ({ id: id(x?.id), text: clean(x?.text, 140), lv: lv(x), answers: arr(x?.answers).map(a => ({ t: clean(a?.t, 140), p: Math.min(100, Math.max(1, Math.round(Number(a?.p)) || 1)) })).filter(a => norm(a.t.split('/')[0])).slice(0, 8).sort((a, b) => b.p - a.p) })).filter(x => x.text && x.answers.length >= 3);
+    const about = arr(c.about).slice(0, 1000).map(x => ({ id: id(x?.id), text: clean(x?.text, 140), lv: lv(x), options: [...new Set(arr(x?.options).map(o => clean(o, 70)).filter(Boolean))].slice(0, 4) })).filter(x => x.text && x.options.length >= 2);
+    const draws = arr(c.draws).slice(0, 2000).map(x => ({ id: id(x?.id), word: clean(x?.word, 80), lv: lv(x) })).filter(x => norm(x.word.split('/')[0]));
     const s = c.settings || {}, num = (k, d, a, b) => { const v = Math.round(Number(s[k])); return s[k] !== '' && s[k] != null && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
-    return { v: 4, letters, categories, questions, clues, surveys, settings: {
+    return { v: 5, letters, categories, questions, clues, surveys, about, draws, settings: {
+      knowTime: num('knowTime', 20, 8, 90), ptsKnow: num('ptsKnow', 100, 0, 1000), drawTime: num('drawTime', 70, 20, 240), ptsDraw: num('ptsDraw', 100, 0, 1000),
       surveyTime: num('surveyTime', 20, 8, 90), ptsSurvey: num('ptsSurvey', 1, 1, 20),
       classicCount: num('classicCount', 6, 2, 12),
       rainTime: num('rainTime', 30, 10, 180), ptsRain: num('ptsRain', 20, 0, 1000),
@@ -59,7 +62,7 @@
   class Room {
     constructor(code, getContent, onChange) {
       Object.assign(this, { code, getContent, onChange, players: [], rains: [], phase: 'lobby', round: 0, gen: 0,
-        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
+        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
     }
     P(id) { return this.players.find(p => p.id === id); }
     live() { return this.players.filter(p => p.on); }
@@ -92,6 +95,8 @@
       if (c.questions.length) out.push('trivia');
       if (this.clueLetters(c).length >= 5) out.push('rosco');
       if (c.surveys.length) out.push('survey');
+      if (c.about.length) out.push('know');
+      if (c.draws.length) out.push('draw');
       return out;
     }
     clueLetters(c) { const has = new Set(c.clues.map(x => letterOf(x.answer))); return c.letters.filter(l => has.has(l)); }
@@ -108,7 +113,8 @@
       if (this.phase !== 'lobby' && this.phase !== 'final') return;
       const av = this.available();
       if (!this.live().length) return 'Falta al menos un jugador';
-      this.order = this.cfg.mode === 'mix' ? av : av.filter(m => m === this.cfg.mode);
+      const two = m => m === 'know' || m === 'draw'; if (two(this.cfg.mode) && this.live().length < 2) return 'Este juego necesita al menos 2 jugadores';
+      this.stars = {}; this.order = this.cfg.mode === 'mix' ? shuffle(av.filter(m => !two(m) || this.live().length > 1)) : av.filter(m => m === this.cfg.mode);
       if (!this.order.length) return 'Falta contenido para este juego. Agrégalo en Administrar';
       this.sheet = null; this.rains = []; this.players = this.players.filter(p => p.on);
       this.players.forEach(p => { p.score = 0; p.gain = 0; }); this.round = 0; this.nextRound();
@@ -132,12 +138,12 @@
       this.paused = false;
       if (this.round >= this.cfg.rounds) return this.rains.length ? this.startGrading() : this.go('final', 0, null);
       const c = this.getContent(); this.s = c.settings; this.round++;
-      const ok = this.available().filter(m => this.order.includes(m));
+      const av = this.available(), ok = this.order.filter(m => av.includes(m));
       if (!ok.length) return this.rains.length ? this.startGrading() : this.go('final', 0, null);
       this.mode = ok[(this.round - 1) % ok.length];
       this.players.forEach(p => { p.gain = 0; p.ans = {}; p.choice = null; p.at = 0; });
-      Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null, sv: null });
-      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(this.mode === 'survey' ? ['double'] : ['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
+      Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null, sv: null, dr: null });
+      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(['survey', 'know', 'draw'].includes(this.mode) ? ['double'] : ['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
       const wheel = (items, label) => { let l = items; if (l.length > 24) l = shuffle(l.filter(x => x !== label)).slice(0, 23).concat(label); return { items: l, target: l.indexOf(label) }; };
       if (this.mode === 'survey') return this.startSurvey(c);
       if (this.mode === 'trivia') {
@@ -147,6 +153,11 @@
         const q = this.fresh(this.used.qs, pool.filter(x => x.theme === theme), x => x.id), opts = shuffle(q.options);
         this.q = { theme, lv: q.lv, text: q.text, options: opts, correct: opts.indexOf(q.options[0]) };
         this.wheels = [wheel(themes, theme)];
+      } else if (this.mode === 'know' || this.mode === 'draw') {
+        const w = this.star(), names = this.live().map(p => p.name);
+        if (this.mode === 'know') { const q = this.fresh(this.used.about, this.leveled(c.about), x => x.id); this.q = { who: w.id, name: w.name, lv: q.lv, text: q.text.replaceAll('{n}', w.name), options: q.options, correct: -1 }; }
+        else { const q = this.fresh(this.used.draws, this.leveled(c.draws), x => x.id), mates = !!this.cfg.teams && this.live().some(p => p !== w && p.team === w.team); this.dr = { who: w.id, name: w.name, team: mates ? w.team : null, word: q.word, lv: q.lv, strokes: [], n: 0, solved: [], tries: [], swapped: false }; }
+        this.wheels = [wheel(names, w.name)];
       } else if (this.mode === 'rosco') { this.buildRosco(c); this.letter = pick(this.ros.letters); this.wheels = [wheel(this.ros.letters, this.letter)];
         const s = this.ros.letters.indexOf(this.letter); this.ros.units.forEach(u => { u.cur = s; });
       } else if (this.mode === 'rain') {
@@ -163,6 +174,49 @@
       this.go('ready', 10000, this.spin);
     }
     spin() { this.go('spin', SPIN_MS + (this.joker ? 1800 : 700), this.ros?.turns ? this.intro : this.play); }
+
+    // A quién le toca ser protagonista: reparte los turnos parejo entre equipos y personas.
+    star() {
+      const n = this.stars[this.mode] ||= {}, t = p => this.cfg.teams ? n['t' + p.team] || 0 : 0, w = shuffle(this.live()).sort((a, b) => t(a) - t(b) || (n[a.id] || 0) - (n[b.id] || 0))[0];
+      n[w.id] = (n[w.id] || 0) + 1; n['t' + w.team] = (n['t' + w.team] || 0) + 1; return w;
+    }
+    endKnow() {
+      const who = this.q.who, w = this.P(who); this.q.correct = w?.choice ?? -1; const g = this.players.filter(p => p.id !== who && p.choice !== null), ok = g.filter(p => p.choice === this.q.correct);
+      this.players.forEach(p => { p.gain = ok.includes(p) ? this.s.ptsKnow : 0; }); if (w && ok.length) w.gain = Math.round(this.s.ptsKnow * ok.length / g.length / 5) * 5;
+      this.applyJoker(); this.go('reveal', 9000, this.scores);
+    }
+
+    /* Dibuja y adivina: por equipos adivina solo el equipo de quien dibuja; sin equipos, todos los demás. */
+    guessers() { const D = this.dr; return this.live().filter(p => p.id !== D.who && (D.team === null || p.team === D.team)); }
+    canInk(p) { return this.phase === 'play' && this.dr?.who === p.id; }
+    ink(p, m) {
+      if (!this.canInk(p)) return; const D = this.dr, S = D.strokes;
+      if (m.o === 'clear') { D.strokes = []; D.n = 0; return { t: 'ink', o: 'clear' }; }
+      if (m.o === 'undo') { const x = S.pop(); if (x) D.n -= x.p.length; return { t: 'ink', o: 'undo' }; }
+      if (!Array.isArray(m.p) || !m.p.length || m.p.length > 600 || m.p.length % 2 || D.n + m.p.length > 40000) return;
+      const pts = m.p.map((v, i) => Math.min(i % 2 ? 750 : 1000, Math.max(0, Math.round(Number(v)) || 0))), c = Math.min(7, Math.max(0, m.c | 0)), w = Math.min(2, Math.max(0, m.w | 0)), start = !!m.n || !S.length;
+      if (start) S.push({ c, w, p: pts }); else S[S.length - 1].p.push(...pts); D.n += pts.length;
+      return { t: 'ink', o: 'add', n: start, c, w, p: pts };
+    }
+    swapWord(p) {
+      const D = this.dr; if (!this.canInk(p) || D.swapped || D.strokes.length) return;
+      const q = this.fresh(this.used.draws, this.leveled(this.getContent().draws), x => x.id); D.word = q.word; D.lv = q.lv; D.swapped = true; D.tries = []; this.change();
+    }
+    guess(p, text) {
+      const D = this.dr; text = clean(text, 60); if (!D || this.phase !== 'play' || !text || !this.guessers().includes(p) || D.solved.some(x => x.id === p.id)) return;
+      if (findAnswer(text, [{ t: D.word }]) < 0) { D.tries = [...D.tries, { name: p.name, text }].slice(-4); this.change(); return `“${text}” no es`; }
+      D.solved.push({ id: p.id, left: Math.max(0, this.deadline - Date.now()) / this.total });
+      if (D.team !== null || this.guessers().every(x => D.solved.some(y => y.id === x.id))) this.endPlay(); else this.change();
+    }
+    endDraw() {
+      const D = this.dr, pts = x => this.s.ptsDraw + Math.round(this.s.ptsSpeed * x.left / 5) * 5, all = new Set([...this.guessers().map(p => p.id), ...D.solved.map(x => x.id)]).size;
+      this.players.forEach(p => { const x = D.team !== null ? p.team === D.team && D.solved[0] : D.solved.find(y => y.id === p.id); p.gain = x ? pts(x) : D.team === null && p.id === D.who && D.solved.length ? Math.round(this.s.ptsDraw * D.solved.length / all / 5) * 5 : 0; });
+      this.applyJoker(); this.go('dreveal', 8000, this.scores);
+    }
+    drawView(me) {
+      const D = this.dr, mine = !!me && me.id === D.who, all = this.phase === 'dreveal' || this.phase === 'scores', w = D.word.split('/')[0];
+      return { who: D.who, name: D.name, team: D.team, lv: D.lv, mine, can: !!me && this.guessers().includes(me), solved: D.solved.map(x => x.id), tries: D.tries, swap: mine && !D.swapped, word: mine || all ? w : null, blanks: w.replace(/\S/g, '_') };
+    }
 
     /* 100 personas dicen: quien toca primero responde; a los tres errores el rival puede robar. */
     startSurvey(c) {
@@ -278,9 +332,9 @@
       this.go('play', t * 1000, this.endPlay);
     }
     filled(p) { return this.cats.filter(c => fits(p.ans[c.id] || '', this.letter)).length; }
-    isDone(p) { if (this.mode === 'rosco') { const u = this.unitOf(p); return !u || u.done; } return this.mode === 'trivia' ? p.choice !== null : this.mode === 'quick' ? !!p.at : false; }
+    isDone(p) { if (this.mode === 'rosco') { const u = this.unitOf(p); return !u || u.done; } if (this.mode === 'draw') return !!this.dr?.solved.some(x => x.id === p.id); return this.mode === 'trivia' || this.mode === 'know' ? p.choice !== null : this.mode === 'quick' ? !!p.at : false; }
     checkDone() {
-      if (this.mode === 'rain' || this.mode === 'survey') return;
+      if (['rain', 'survey', 'draw'].includes(this.mode)) return;
       if (this.phase === 'play' && this.mode === 'rosco') { const R = this.ros; if (R.turns ? R.units[R.k].done : this.live().length && this.live().every(p => this.isDone(p))) this.endPlay(); return; }
       if (this.phase === 'play' && this.mode !== 'classic') { const l = this.live(); if (l.length && l.every(p => this.isDone(p))) this.endPlay(); } }
     draft(p, ans) {
@@ -289,8 +343,8 @@
       if (b !== this.filled(p)) this.change();
     }
     submit(p, m) {
-      if (this.phase !== 'play' || this.ros || this.rain || this.sv) return;
-      if (this.mode === 'trivia') { if (p.choice !== null || ![0, 1, 2, 3].includes(m.choice)) return; p.choice = m.choice; p.at = Date.now(); p.left = Math.max(0, this.deadline - p.at) / this.total; }
+      if (this.phase !== 'play' || this.ros || this.rain || this.sv || this.dr) return;
+      if (this.q) { if (p.choice !== null || !this.q.options[m.choice] || !Number.isInteger(m.choice)) return; p.choice = m.choice; p.at = Date.now(); p.left = Math.max(0, this.deadline - p.at) / this.total; }
       else {
         this.draft(p, m.ans);
         if (this.filled(p) < this.cats.length) return;
@@ -311,6 +365,8 @@
         if (this.ros.turns && this.ros.k < this.ros.units.length - 1) { this.ros.k++; return this.intro(); }
         return this.go('rreview', this.s.reviewTime * 2000, this.endRosco);
       }
+      if (this.dr) return this.endDraw();
+      if (this.mode === 'know') return this.endKnow();
       if (this.mode === 'trivia') {
         this.players.forEach(p => { p.gain = p.choice === this.q.correct ? Math.round((this.s.ptsTrivia + this.s.ptsSpeed * p.left) / 5) * 5 : 0; });
         this.applyJoker(); return this.go('reveal', 7000, this.scores);
@@ -372,8 +428,10 @@
       Object.assign(v, { turn: this.turn, basta: this.basta });
       if (ph === 'ready') v.wheels = this.wheels.map(w => ({ items: w.items }));
       else {
+        if (this.dr) v.dr = this.drawView(me);
+        if (this.mode === 'know') v.star = { id: this.q.who, name: this.q.name };
         Object.assign(v, { wheels: ph === 'spin' ? this.wheels : null, joker: this.joker, letter: this.letter, cats: this.cats.map(c => ({ id: c.id, name: c.name })), theme: this.q?.theme, lv: this.q?.lv });
-        if (showQ) { v.q = { text: this.q.text, options: this.q.options }; if (ph !== 'play') { v.q.correct = this.q.correct; v.q.counts = [0, 1, 2, 3].map(i => this.players.filter(p => p.choice === i).length); } }
+        if (showQ) { v.q = { text: this.q.text, options: this.q.options }; if (ph !== 'play') { if (this.mode === 'know') v.q.picks = this.players.filter(p => p.choice !== null && p.id !== this.q.who).map(p => [p.id, p.choice]); v.q.correct = this.q.correct; v.q.counts = [0, 1, 2, 3].map(i => this.players.filter(p => p.choice === i).length); } }
         if (me) { v.ans = me.ans; v.choice = me.choice; v.sent = !!me.at; }
         if (ph === 'review') v.review = { i: this.rev, n: this.cats.length, rows: this.rows(this.cats[this.rev]).map(({ v: s, key, at, ...r }) => ({ ...r, voted: s.has(pid) })) };
         if (ph === 'scores' || ph === 'reveal') v.stolen = this.stolen;
@@ -428,6 +486,10 @@
         case 'word': { const e = me && r.word(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'buzz': if (me) r.buzz(me); return;
         case 'say': { const e = me && r.say(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
+        case 'ink': { const x = me && r.ink(me, m); if (x) r.conns.forEach(k => { if (k !== c) k.send(x); }); return; }
+        case 'inkall': if (r.dr && ['play', 'dreveal'].includes(r.phase)) c.send({ t: 'ink', o: 'all', s: r.dr.strokes }); return;
+        case 'swap': return void (me && r.swapWord(me));
+        case 'guess': { const e = me && r.guess(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'grade': return void (me && r.grade(me, m.u, m.i));
         case 'rosco': if (me) r.rosco(me, m); return;
         case 'vote': return void r.vote(me, m.pid);

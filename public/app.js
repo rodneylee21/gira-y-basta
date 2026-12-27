@@ -5,7 +5,7 @@ const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('gyb-' + k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('gyb-' + k) : localStorage.setItem('gyb-' + k, JSON.stringify(v)); } catch {} } };
 const COL = ['#d92846', '#0a7186', '#6b2fa0', '#c25400', '#157a43', '#b01e78', '#2456b8', '#8a5a00'];
 const TEAM = [['Rojo', '#d92846'], ['Azul', '#2456b8'], ['Verde', '#157a43'], ['Morado', '#6b2fa0']];
-const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'], survey: ['100 personas dicen', 'Adivinen las respuestas más populares. Tres errores y el rival roba'] };
+const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'], survey: ['100 personas dicen', 'Adivinen las respuestas más populares. Tres errores y el rival roba'], know: ['¿Cuánto me conoces?', 'Una persona responde sobre sí misma y los demás adivinan'], draw: ['Dibuja y adivina', 'Uno dibuja en su celular, se ve en la TV y los demás adivinan'] };
 const LEVEL = ['Mixto', 'Fácil', 'Medio', 'Difícil'], lvl = () => S.cfg.level ? ' · ' + LEVEL[S.cfg.level] : '';
 const JOK = { double: 'Comodín: puntos dobles', flash: 'Comodín: ronda relámpago', steal: 'Comodín: el mejor roba 100 puntos' };
 const STK = ['Jajaja', '¡Eso!', '¡Uy!', 'Trampa', '¡Dale!', 'GG'];
@@ -44,6 +44,7 @@ function onMsg(m) {
   else if (m.t === 'gone') { store.set('room', null); S = null; joined = false; key = ''; if (page === 'room') page = 'home'; if (m.text) toast(m.text); draw(); }
   else if (m.t === 'error') toast(m.text);
   else if (m.t === 'nope') { const e = $('#rs'); if (e) { e.textContent = m.text; beep(220, .12); } }
+  else if (m.t === 'ink') inkIn(m);
   else if (m.t === 'sticker') sticker(m);
 }
 function connect() {
@@ -92,7 +93,7 @@ function ready() {
   const mine = S.turn === S.me, p = P(S.turn), R = S.rain, tm = R?.turns ? `<div class="banner" style="background:${TEAM[R.units[R.k].id][1]};font-size:24px">Equipo ${TEAM[R.units[R.k].id][0]}${R.cat ? ': ' + h(R.cat) : ''}</div>` : '';
   return `<div class="wrap mid"><h2>${MODES[S.mode][0]}${lvl()}</h2>${tm}${wheel(S.wheels)}${mine ? '<button class="btn go wide narrow wait" data-a="spin">¡Girar la ruleta!</button>' : `<div class="row" style="justify-content:center">${face(p.av)}<h3>Le toca girar a ${h(p.name)}</h3></div>${S.host ? '<button class="btn sm" data-a="spin">Girar por ' + h(p.name) + '</button>' : ''}`}</div>`;
 }
-const result = () => S.mode === 'trivia' ? h(S.theme) : S.mode === 'rosco' ? `¡Empezamos por la ${S.letter}!` : S.mode === 'rain' ? `${h(S.rain.cat)} con ${S.letter}` : S.mode === 'quick' ? `${h(S.cats[0].name)} con ${S.letter}` : `¡Con la ${S.letter}!`;
+const result = () => S.star ? `¡Le toca a ${h(S.star.name)}!` : S.dr ? `¡Dibuja ${h(S.dr.name)}!` : S.mode === 'trivia' ? h(S.theme) : S.mode === 'rosco' ? `¡Empezamos por la ${S.letter}!` : S.mode === 'rain' ? `${h(S.rain.cat)} con ${S.letter}` : S.mode === 'quick' ? `${h(S.cats[0].name)} con ${S.letter}` : `¡Con la ${S.letter}!`;
 const spin = () => `<div class="wrap mid"><h2>${MODES[S.mode][0]}${lvl()}</h2>${wheel(S.wheels)}<div style="min-height:110px;display:grid;gap:8px;justify-items:center"><h2 class="pop late">${result()}</h2>${S.joker ? `<div class="banner pop late">${JOK[S.joker]}</div>` : ''}</div></div>`;
 function words() {
   const p = S.me, quick = S.mode === 'quick', jk = S.joker ? `<b>${JOK[S.joker]}</b>` : '';
@@ -102,7 +103,14 @@ function words() {
   <button class="btn go wide" id="basta" style="margin-top:18px" disabled>${quick ? '¡Listo!' : '¡BASTA!'}</button></form>${people()}</div>`;
 }
 const SH = ['<circle cx="15" cy="15" r="13" fill="#fff"/>', '<path d="M3 3H27V27H3Z" fill="#fff"/>', '<path d="M15 2L29 27H1Z" fill="#fff"/>', '<path d="M15 1L29 15L15 29L1 15Z" fill="#fff"/>'];
+// Preguntas sobre una persona: quien protagoniza responde de verdad y los demás adivinan.
+function know() {
+  const rev = S.phase === 'reveal', q = S.q, me_ = S.me === S.star.id, can = S.me && !rev && S.choice === null, my = P(S.me), nm = h(S.star.name), no = q.correct < 0;
+  const msg = !rev ? (S.me && S.choice !== null ? (me_ ? 'Guardado en secreto. ¿Quién acertará?' : 'Respuesta enviada. ¡Suerte!') : '') : no ? `${nm} no respondió. Nadie suma` : me_ ? (my?.gain ? `¡Te conocen! +${my.gain}` : 'Nadie acertó. ¡Qué misterio!') : S.me ? (S.choice === q.correct ? `¡Sí le conoces! +${my?.gain}` : S.choice === null ? 'Se acabó el tiempo' : 'Le conoces poquito') : `${nm} respondió: ${h(q.options[q.correct])}`;
+  return `${rev ? '' : timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><div class="row wide between"><b>${MODES.know[0]}</b>${S.joker ? `<b>${JOK[S.joker]}</b>` : ''}<span class="secs" ${rev ? 'hidden' : ''}></span></div><div class="banner" style="font-size:24px;padding:8px 18px">${me_ ? 'Responde la verdad sobre ti' : rev ? `La verdad sobre ${nm}` : S.me ? `Adivina qué puso ${nm}` : `${nm} responde en secreto`}</div><h2>${h(q.text)}</h2><div class="opts">${q.options.map((o, i) => `<button class="opt ${rev ? (i === q.correct ? 'right' : 'dim') : S.choice !== null && S.me && S.choice !== i ? 'dim' : ''} ${S.choice === i ? 'sel' : ''}" data-a="opt" data-id="${i}" ${can ? '' : 'disabled'}><svg viewBox="0 0 30 30" aria-hidden="true">${SH[i]}</svg><span>${h(o)}${rev ? `<small class="who">${q.picks.filter(x => x[1] === i).map(x => h(P(x[0]).name)).join(', ')}</small>` : ''}</span></button>`).join('')}</div>${msg ? `<h2 class="${rev ? 'pop' : ''}">${msg}</h2>` : ''}${rev ? stk() : people()}</div>`;
+}
 function trivia() {
+  if (S.mode === 'know') return know();
   const rev = S.phase === 'reveal', q = S.q, my = P(S.me), can = S.me && !rev && S.choice === null;
   const msg = !rev ? (S.me && S.choice !== null ? 'Respuesta enviada. ¡Suerte!' : '') : S.me ? (S.choice === q.correct ? `¡Correcto! +${my.gain}` : S.choice === null ? 'Se acabó el tiempo' : 'Esta vez no') : 'Respuesta correcta: ' + h(q.options[q.correct]);
   return `${rev ? '' : timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><div class="row wide between"><b>${h(S.theme)} · ${LEVEL[S.lv]}</b>${S.joker ? `<b>${JOK[S.joker]}</b>` : ''}<span class="secs" ${rev ? 'hidden' : ''}></span></div><h2>${h(q.text)}</h2><div class="opts">${q.options.map((o, i) => `<button class="opt ${rev ? (i === q.correct ? 'right' : 'dim') : S.choice !== null && S.me && S.choice !== i ? 'dim' : ''} ${S.choice === i ? 'sel' : ''}" data-a="opt" data-id="${i}" ${can ? '' : 'disabled'}><svg viewBox="0 0 30 30" aria-hidden="true">${SH[i]}</svg><span>${h(o)}</span>${rev ? `<b>${q.counts[i]}</b>` : ''}</button>`).join('')}</div>${msg ? `<h2 class="${rev ? 'pop' : ''}">${msg}</h2>` : ''}${rev ? stk() : people()}</div>`;
@@ -123,6 +131,46 @@ function rainPatch() {
 const tally = () => { const U = S.rain.units.map((u, k) => ({ u, k })).sort((a, b) => b.u.sum - a.u.sum); return `${timer()}<div class="wrap mid"><h2>¡Palabras guardadas!</h2><div class="rank">${U.map(({ u, k }) => `<div class="rk" style="background:${unit(k).c};color:#fff">${h(unit(k).name)}<span class="s">${u.sum}</span><small>+${u.n} en esta ronda</small></div>`).join('')}</div><p>Se califican al terminar todas las rondas.</p>${stk()}</div>`; };
 const wreview = () => { const R = S.rain, can = k => !!S.me && R.mine >= 0 && R.mine !== k, pts = R.pts * (R.g.double ? 2 : 1), U = R.units.map((u, k) => ({ u, k })).sort((a, b) => can(b.k) - can(a.k));
   return `${timer()}<div class="wrap"><div style="text-align:center"><h2>${S.me ? 'Califica al rival' : 'Los rivales califican'}</h2><p><b>${h(R.cat)}</b>${R.g.n > 1 ? ` · lista ${R.g.i + 1} de ${R.g.n}` : ''}${R.g.double ? ' · puntos dobles' : ''}</p><p>${S.me ? 'Toca las palabras del rival que no valgan. Toca otra vez para aceptarlas.' : 'Cada equipo revisa en su celular las palabras del otro.'}</p></div><div class="g2">${U.map(({ u, k }) => { const ok = u.words.filter(w => !w.bad).length; return `<section class="card" style="border-top:12px solid ${unit(k).c}"><div class="row between"><h3>${h(unit(k).name)} con ${u.letter}</h3><span class="big" style="font-size:26px">${ok} · ${ok * pts}</span></div>${k === R.mine && S.me ? `<p>${S.cfg.teams ? 'Tu equipo' : 'Tus palabras'}: las califica el rival.</p>` : ''}<div class="bag" style="margin-top:12px">${bag(k, can(k)).join('') || '<p>Ninguna palabra esta vez.</p>'}</div></section>`; }).join('')}</div>${stk()}</div>`; };
+
+/* ---------- Dibuja y adivina ---------- */
+const INKS = [['#2b1038', 'Negro'], ['#e11d48', 'Rojo'], ['#1d5fd0', 'Azul'], ['#15803d', 'Verde'], ['#f59e0b', 'Amarillo'], ['#7c4a1e', 'Café'], ['#ec5fa8', 'Rosado'], ['#ffffff', 'Borrador']], NIB = [7, 16, 34];
+let ink = [], pen = { c: 0, w: 1 }, stroke = null, pend = [], fresh_ = false;
+const nib = x => x.c === 7 ? NIB[x.w] * 2 : NIB[x.w];
+function line(x, from) {
+  const g = $('#cv')?.getContext('2d'); if (!g) return; const p = x.p, i = Math.max(0, from - 2); g.setTransform(1.6, 0, 0, 1.6, 0, 0); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = INKS[x.c][0]; g.lineWidth = nib(x);
+  g.beginPath(); g.moveTo(p[i], p[i + 1]); g.lineTo(p[i], p[i + 1]); for (let k = i + 2; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); g.stroke();
+}
+function repaint() { const c = $('#cv'); if (!c) return; const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); ink.forEach(x => line(x, 0)); }
+function inkIn(m) {
+  if (m.o === 'all') { if (S?.dr?.mine && ink.length) return; ink = m.s.map(x => ({ ...x, p: [...x.p] })); return repaint(); }
+  if (m.o === 'clear') { ink = []; return repaint(); }
+  if (m.o === 'undo') { ink.pop(); return repaint(); }
+  if (m.n || !ink.length) { ink.push({ c: m.c, w: m.w, p: [...m.p] }); return line(ink.at(-1), 0); }
+  const x = ink.at(-1), n = x.p.length; x.p.push(...m.p); line(x, n);
+}
+function flush() { if (!pend.length || !stroke) return; net.send({ t: 'ink', p: pend.splice(0, 400), c: stroke.c, w: stroke.w, n: fresh_ }); fresh_ = false; if (pend.length) flush(); }
+setInterval(flush, 60);
+const spot = e => { const b = $('#cv').getBoundingClientRect(); return [Math.round(Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)) * 1000), Math.round(Math.min(1, Math.max(0, (e.clientY - b.top) / b.height)) * 750)]; };
+const lift = () => { flush(); stroke = null; };
+app.addEventListener('pointerdown', e => { if (e.target.id !== 'cv' || !S?.dr?.mine || S.phase !== 'play' || stroke) return; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch {} const p = spot(e); stroke = { ...pen, id: e.pointerId, p }; ink.push(stroke); pend = [...p]; fresh_ = true; line(stroke, 0); $('#swap')?.remove(); });
+app.addEventListener('pointermove', e => { if (!stroke || e.pointerId !== stroke.id || !$('#cv')) return; for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = spot(x), n = stroke.p.length; if (Math.hypot(p[0] - stroke.p[n - 2], p[1] - stroke.p[n - 1]) < 4) continue; stroke.p.push(...p); pend.push(...p); line(stroke, n); } });
+['pointerup', 'pointercancel'].forEach(t => app.addEventListener(t, e => { if (stroke && e.pointerId === stroke.id) lift(); }));
+const canvas = () => `<canvas id="cv" width="1600" height="1200" class="${S.dr.mine && S.phase === 'play' ? 'mine' : ''}" role="img" aria-label="Dibujo de ${h(S.dr.name)}"></canvas>`;
+const blanks = () => `<div class="blanks" aria-label="La respuesta tiene ${S.dr.blanks.replace(/ /g, '').length} letras">${S.dr.blanks.split(' ').map(w => `<span>${'<i></i>'.repeat(w.length)}</span>`).join('')}</div>`;
+function drawing() {
+  const D = S.dr, tm = D.team !== null ? TEAM[D.team] : null, tag = tm ? `<div class="banner" style="background:${tm[1]};font-size:20px;padding:6px 14px">Adivina Equipo ${tm[0]}</div>` : '';
+  if (D.mine) return `${timer()}<div class="wrap draw"><div class="row between"><div><small>Dibuja, sin letras ni números:</small><h2 id="dw"></h2></div><div class="secs"></div></div><div id="sw"></div>${canvas()}
+    <div class="inks">${INKS.map(([c, n], i) => `<button data-a="pen" data-c="${i}" aria-label="${n}" aria-pressed="${pen.c === i}" style="--c:${c}">${i === 7 ? 'Borrar' : ''}</button>`).join('')}</div>
+    <div class="row between"><div class="inks">${NIB.map((n, i) => `<button class="nib" data-a="pen" data-w="${i}" aria-label="Trazo ${['fino', 'medio', 'grueso'][i]}" aria-pressed="${pen.w === i}"><i style="width:${6 + i * 8}px;height:${6 + i * 8}px"></i></button>`).join('')}</div><div class="row"><button class="btn sm" data-a="undo">Deshacer</button><button class="btn sm" data-a="wipe">Limpiar</button></div></div><div id="feed"></div></div>`;
+  return `${timer()}<div class="wrap draw ${S.me ? '' : 'tv'}"><div class="row between"><h3>Dibuja ${h(D.name)}</h3>${tag}${S.joker ? `<b>${JOK[S.joker]}</b>` : ''}<div class="secs"></div></div>
+    ${D.can ? '<form id="gf" autocomplete="off" class="duo" style="grid-template-columns:1fr auto"><input id="ga" maxlength="60" aria-label="¿Qué es?" placeholder="¿Qué es?" autocorrect="off" spellcheck="false" enterkeyhint="send"><button class="btn go" style="min-height:58px">Enviar</button></form><p id="rs" role="status" class="nope" style="text-align:center;min-height:24px;font-weight:800"></p>' : ''}<div id="won"></div>${canvas()}<div id="bl"></div><div id="feed"></div></div>`;
+}
+function drawPatch() {
+  const D = S.dr, won = S.me && D.solved.includes(S.me); if (D.mine) { $('#dw').textContent = D.word; $('#sw').innerHTML = D.swap && !ink.length ? '<button class="btn sm" id="swap" data-a="swap">Cambiar palabra</button>' : ''; } else $('#bl').innerHTML = blanks();
+  if (won && $('#gf')) { $('#gf').remove(); $('#rs').remove(); $('#won').innerHTML = '<h2 class="pop yes" style="text-align:center">¡Acertaste!</h2>'; tune(523, 659, 784); }
+  $('#feed').innerHTML = D.solved.map(i => `<b class="yes">${h(P(i).name)} acertó</b>`).join('') + D.tries.map(x => `<span>${h(x.name)}: ${h(x.text)}</span>`).join('');
+}
+const dreveal = () => { const D = S.dr, n = D.solved.length, my = P(S.me); return `${timer()}<div class="wrap draw ${S.me ? '' : 'tv'}" style="text-align:center"><h2 class="pop">Era: ${h(D.word)}</h2><h3>${!n ? 'Nadie adivinó. ¡Qué obra de arte!' : D.team !== null ? `¡${h(P(D.solved[0]).name)} adivinó! Suma el Equipo ${TEAM[D.team][0]}` : 'Acertaron: ' + D.solved.map(i => h(P(i).name)).join(', ')}${my?.gain ? ` · +${my.gain}` : ''}</h3>${canvas()}${stk()}</div>`; };
 
 /* ---------- 100 personas dicen ---------- */
 const board = () => `<div class="board">${S.sv.tiles.map((t, i) => t ? `<div class="tile ${t.open ? 'open' : 'miss'}"><b>${h(t.t)}</b><span>${t.p}</span></div>` : `<div class="tile"><i>${i + 1}</i></div>`).join('')}</div>`;
@@ -177,19 +225,21 @@ function final() {
   const win = t ? (t[1]?.s === t[0].s ? '¡Empate entre equipos!' : `¡Gana el equipo ${t[0].n}!`) : l.length > 1 && l[1].score === l[0].score ? '¡Empate en la cima!' : l[0] ? `¡Gana ${h(l[0].name)}!` : 'Fin';
   return `<div class="wrap mid">${Array.from({ length: 26 }, (_, i) => `<i class="confetti" style="left:${(i * 37) % 100}%;background:${['#f0324f', '#0a7186', '#fff', '#6b2fa0'][i % 4]};animation-delay:-${(i * .53) % 3.4}s"></i>`).join('')}<h1>${win}</h1><div class="podium">${pod.map(([i, ht, c]) => `<div>${face(l[i].av)}${h(l[i].name)}<br>${l[i].score}<i style="height:${ht}px;background:${c}">${l.findIndex(x => x.score === l[i].score) + 1}</i></div>`).join('')}</div>${teamRank()}${l.length > 3 ? rank(3, false) : ''}${S.host ? '<button class="btn go wide narrow" data-a="lobby">Jugar otra vez</button>' : '<p>El anfitrión puede empezar otra partida.</p>'}${stk()}</div>`;
 }
-const VIEWS = { buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
+const VIEWS = { dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
 function draw() {
   if (location.hash === '#admin') { if (key !== 'admin') { key = 'admin'; Admin.open(app, h, toast); } return; }
   if (page === 'home' || !S) { key = 'home'; app.innerHTML = home(); return; }
-  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain && !S.sv, sv = S.phase === 'splay' || S.phase === 'steal', ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
+  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain && !S.sv && !S.dr, drw = S.phase === 'play' && !!S.dr, sv = S.phase === 'splay' || S.phase === 'steal', ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
   const isNew = k !== key, was = key; key = k;
   if (writing && !isNew) return patch();
   if (ros && !isNew) return roscoPatch();
   if (rain && !isNew) return rainPatch();
   if (sv && !isNew) return svPatch();
+  if (drw && !isNew) return drawPatch();
+  if (S.phase === 'dreveal' && !isNew) return;
   if (S.phase === 'spin' && !isNew) return;
   const f = document.activeElement?.dataset, keep = f?.a && !isNew ? `[data-a="${f.a}"]${f.id ? `[data-id="${f.id}"]` : ''}` : '';
-  app.innerHTML = top_() + (rain ? rainPlay() : ros ? roscoPlay() : writing ? words() : (VIEWS[S.phase] || trivia)()) + hostbar();
+  app.innerHTML = top_() + (rain ? rainPlay() : ros ? roscoPlay() : drw ? drawing() : writing ? words() : (VIEWS[S.phase] || trivia)()) + hostbar();
   if (keep) $(keep)?.focus();
   if (isNew) {
     scrollTo(0, 0); lastSec = -1;
@@ -198,6 +248,7 @@ function draw() {
     if (S.phase === 'reveal' && S.me) S.choice === S.q.correct ? tune(523, 659, 784) : tune(300, 220);
     if (S.phase === 'final' && was !== 'home') tune(523, 659, 784, 1047, 784, 1047);
   }
+  if (drw || S.phase === 'dreveal') { if (drw) ink = []; stroke = null; pend = []; repaint(); if (drw) { drawPatch(); $('#ga')?.focus(); if (S.dr.mine || S.dr.can) buzz([80, 60, 80]); } else if (S.dr.solved.length) tune(523, 659, 784); net.send({ t: 'inkall' }); }
   if (sv) { svPatch(); $('#sa')?.focus(); if (canSay()) buzz([80, 60, 80]); }
   if (rain) { lastN = 0; rainPatch(); $('#la')?.focus(); if (canRain()) buzz([80, 60, 80]); }
   if (ros) { roscoPatch(); $('#ra')?.focus(); if (canPlay()) buzz([80, 60, 80]); }
@@ -244,7 +295,8 @@ app.addEventListener('click', e => {
     admin() { save(); location.hash = 'admin'; }, mute() { mute = !mute; store.set('mute', mute); b.textContent = mute ? 'Activar sonido' : 'Silenciar'; b.setAttribute('aria-pressed', mute); },
     leave() { if (sure(b)) { send('leave'); if (/^#[a-z]{4}$/i.test(location.hash)) history.replaceState(null, '', location.pathname); } },
     mode() { send('config', { mode: id }); }, rounds() { send('config', { rounds: +id }); }, teams() { send('config', { teams: +id }); }, team() { send('team'); }, bot() { send('bot'); }, kick() { if (sure(b)) send('kick', { pid: id }); },
-    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, buzz() { send('buzz'); buzz(60); }, grade() { send('grade', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
+    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, buzz() { send('buzz'); buzz(60); }, swap() { send('swap'); }, undo() { lift(); if (ink.pop()) { repaint(); send('ink', { o: 'undo' }); } }, wipe() { if (sure(b)) { lift(); ink = []; repaint(); send('ink', { o: 'clear' }); delete b.dataset.sure; b.textContent = 'Limpiar'; } },
+    pen() { if (b.dataset.c) pen.c = +b.dataset.c; else pen.w = +b.dataset.w; app.querySelectorAll('[data-a=pen]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c ? +x.dataset.c === pen.c : +x.dataset.w === pen.w)); }, grade() { send('grade', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
     pass() { if (S.ros?.q) { send('rosco', { i: S.ros.q.i, pass: true }); $('#ra').focus(); } },
     start() { send('start'); }, spin() { send('spin'); }, skip() { send('skip', { gen: S.gen }); }, end() { if (sure(b)) send('lobby'); }, lobby() { send('lobby'); },
     opt() { send('submit', { choice: +id }); beep(600); buzz(30); }, vote() { send('vote', { pid: id }); }, judge() { send('judge', { pid: id }); }, stk() { send('sticker', { i: +id }); }
@@ -253,6 +305,7 @@ app.addEventListener('click', e => {
 app.addEventListener('submit', e => {
   if (location.hash === '#admin') return Admin.submit(e);
   e.preventDefault();
+  if (e.target.id === 'gf') { const a = $('#ga'), t = a.value.trim(); $('#rs').textContent = ''; if (t) net.send({ t: 'guess', text: t }); a.value = ''; a.focus(); return; }
   if (e.target.id === 'sf') { const a = $('#sa'), t = a.value.trim(); if (t) net.send({ t: 'say', text: t }); a.value = ''; a.focus(); return; }
   if (e.target.id === 'lf') { sendWord(); $('#la').focus(); return; }
   if (e.target.id === 'rf') { const t = $('#ra').value.trim(); $('#ra').focus(); if (t && S.ros?.q) net.send({ t: 'rosco', i: S.ros.q.i, text: t }); return; }
@@ -272,5 +325,5 @@ addEventListener('hashchange', () => { key = ''; draw(); });
 net = connect(); draw();
 }
 // Conserva abierto el teclado del celular al tocar Paso, Responder o Apuntar.
-document.addEventListener('pointerdown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button')) e.preventDefault(); });
-document.addEventListener('mousedown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button')) e.preventDefault(); });
+document.addEventListener('pointerdown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button, #gf button')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button, #gf button')) e.preventDefault(); });
