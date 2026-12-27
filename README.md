@@ -1,1 +1,14 @@
-# gira-y-basta
+# Gira y Basta
+
+Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Trivia ruleta, Rosco de letras y Lluvia de palabras. Cada partida elige nivel: fácil, medio, difícil o mixto.
+
+    npm install
+    ADMIN_PIN=elige-un-pin npm start     # http://localhost:3000
+    npm test
+
+- **Jugar:** crea la sala en la TV o laptop y entra con el QR o el código de 4 letras.
+- **Administrar:** `/#admin`, con el PIN. Si no defines `ADMIN_PIN`, se genera uno al iniciar y sale en la consola.
+- **Datos:** el contenido se guarda en `DATA_DIR/content.json` (por defecto `./data`). En un hosting hace falta un disco persistente, o los cambios se pierden al reiniciar.
+- Las salas viven en memoria: si el servidor se reinicia, las partidas en curso se pierden. Usa una sola instancia.
+
+`public/engine.js` contiene las reglas y corre igual en el servidor y en el navegador. Con `window.DEMO = true` la página funciona sin servidor, con jugadores simulados.

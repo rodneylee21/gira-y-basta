@@ -1,0 +1,397 @@
+// Motor del juego. Es el mismo en el servidor (Node) y en la demo del navegador.
+(function (root) {
+  const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain'];
+  const JOKERS = ['double', 'flash', 'steal'];
+  const SPIN_MS = 4800;
+  const rnd = n => Math.floor(Math.random() * n);
+  const pick = a => a[rnd(a.length)];
+  const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const uid = (n = 16) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b % 36).toString(36)).join('');
+  const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const norm = s => clean(s, 60).toLowerCase().replace(/ñ/g, '\u0001').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0001/g, 'ñ').replace(/[^a-z0-9ñ ]/g, '').replace(/^(el|la|los|las|un|una) (?=.)/, '').trim();
+  const fits = (text, letter) => { const n = norm(text); return n.length > 1 && n[0] === letter.toLowerCase(); };
+
+  const letterOf = a => (norm(String(a).split('/')[0])[0] || '').toUpperCase();
+  const near = (a, b) => { // igual, o con un solo error de tipeo en palabras largas
+    if (a === b) return true; if (b.length < 6 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    const s = (x, n) => x.slice(i + n); return s(a, 1) === s(b, 1) || s(a, 1) === s(b, 0) || s(a, 0) === s(b, 1);
+  };
+  const matches = (text, answer) => { const t = norm(text); return !!t && String(answer).split('/').some(x => norm(x) && near(t, norm(x))); };
+
+  function cleanContent(c) {
+    c = c && typeof c === 'object' ? c : {};
+    const arr = x => Array.isArray(x) ? x : [];
+    const ids = new Set(), id = x => { let v = String(x || '').replace(/[^\w-]/g, '').slice(0, 24); if (!v || ids.has(v)) v = uid(8); ids.add(v); return v; };
+    const letters = [...new Set(arr(c.letters).map(l => String(l).toUpperCase()).filter(l => /^[A-ZÑ]$/.test(l)))].sort((a, b) => a.localeCompare(b, 'es'));
+    const lv = x => [1, 2, 3].includes(+x?.lv) ? +x.lv : 2;
+    const categories = arr(c.categories).slice(0, 100).map(x => ({ id: id(x?.id), name: clean(x?.name, 28), classic: !!x?.classic, quick: !!x?.quick, lv: lv(x) })).filter(x => x.name);
+    const questions = arr(c.questions).slice(0, 5000).map(x => ({ id: id(x?.id), theme: clean(x?.theme, 22), text: clean(x?.text, 200), options: arr(x?.options).slice(0, 4).map(o => clean(o, 70)), lv: lv(x) }))
+      .filter(x => x.theme && x.text && x.options.length === 4 && x.options.every(Boolean));
+    const clues = arr(c.clues).slice(0, 5000).map(x => ({ id: id(x?.id), text: clean(x?.text, 160), answer: clean(x?.answer, 80), lv: lv(x) })).filter(x => x.text && /^[A-ZÑ]$/.test(letterOf(x.answer)));
+    const s = c.settings || {}, num = (k, d, a, b) => { const v = Math.round(Number(s[k])); return s[k] !== '' && s[k] != null && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
+    return { v: 2, letters, categories, questions, clues, settings: {
+      classicCount: num('classicCount', 6, 2, 12),
+      rainTime: num('rainTime', 30, 10, 180), ptsRain: num('ptsRain', 20, 0, 1000),
+      roscoTime: num('roscoTime', 60, 20, 300), roscoLetters: num('roscoLetters', 10, 5, 27), ptsRosco: num('ptsRosco', 50, 0, 1000),
+      classicTime: num('classicTime', 90, 20, 300), graceTime: num('graceTime', 5, 0, 30), quickTime: num('quickTime', 15, 5, 60),
+      triviaTime: num('triviaTime', 15, 5, 60), reviewTime: num('reviewTime', 15, 5, 60), ptsUnique: num('ptsUnique', 100, 0, 1000),
+      ptsRepeat: num('ptsRepeat', 50, 0, 1000), ptsFirst: num('ptsFirst', 50, 0, 1000), ptsTrivia: num('ptsTrivia', 100, 0, 1000),
+      ptsSpeed: num('ptsSpeed', 100, 0, 1000), jokers: s.jokers !== false } };
+  }
+
+  class Room {
+    constructor(code, getContent, onChange) {
+      Object.assign(this, { code, getContent, onChange, players: [], phase: 'lobby', round: 0, gen: 0,
+        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0 }, used: { letters: new Set(), clues: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
+    }
+    P(id) { return this.players.find(p => p.id === id); }
+    live() { return this.players.filter(p => p.on); }
+    addPlayer(name, av, bot = false) {
+      if (this.players.length >= 40) return null;
+      const base = clean(name, 14) || 'Jugador'; let n = base, i = 2;
+      while (this.players.some(p => p.name.toLowerCase() === n.toLowerCase())) n = base.slice(0, 12) + ' ' + i++;
+      const p = { id: uid(8), name: n, av: Math.abs(parseInt(av) || 0) % 12, team: this.smallTeam(), score: 0, gain: 0, on: true, bot, ans: {}, choice: null, at: 0 };
+      this.players.push(p); this.change(); return p;
+    }
+    smallTeam() {
+      if (!this.cfg.teams) return 0;
+      const c = Array(this.cfg.teams).fill(0); this.players.forEach(p => c[p.team]++); return c.indexOf(Math.min(...c));
+    }
+    remove(id) { this.players = this.players.filter(p => p.id !== id); if (this.turn === id) this.turn = this.live()[0]?.id; this.checkDone(); this.change(); }
+    setOn(id, on) { const p = this.P(id); if (p) { p.on = on; if (!on) this.checkDone(); if (on && this.paused) { this.paused = false; return this.go('scores', 4000, this.nextRound); } this.change(); } }
+    change() { this.touched = Date.now(); this.onChange(this); }
+    go(phase, ms, next) {
+      clearTimeout(this.timer); this.phase = phase; this.total = ms; this.deadline = ms ? Date.now() + ms : 0; this.next = next; this.gen++;
+      if (ms) { this.timer = setTimeout(() => { try { next.call(this); } catch (e) { console.error(e); this.lobby(); } }, ms); // un error en una sala no tumba a las demás
+        this.timer.unref?.(); }
+      this.change();
+    }
+    destroy() { clearTimeout(this.timer); this.dead = true; }
+
+    available() {
+      const c = this.getContent(), out = [];
+      if (c.letters.length && c.categories.some(x => x.classic)) out.push('classic');
+      if (c.letters.length && c.categories.some(x => x.quick)) out.push('quick', 'rain');
+      if (c.questions.length) out.push('trivia');
+      if (this.clueLetters(c).length >= 5) out.push('rosco');
+      return out;
+    }
+    clueLetters(c) { const has = new Set(c.clues.map(x => letterOf(x.answer))); return c.letters.filter(l => has.has(l)); }
+    configure(m) {
+      if (this.phase !== 'lobby') return;
+      if (m.mode === 'mix' || MODES.includes(m.mode)) { if (['rosco', 'rain'].includes(m.mode) && this.cfg.mode !== m.mode && !this.cfg.teams) m.teams = 2; this.cfg.mode = m.mode; }
+      if ([0, 1, 2, 3].includes(m.level)) this.cfg.level = m.level;
+      if (typeof m.turns === 'boolean') this.cfg.turns = m.turns;
+      if (m.rounds) this.cfg.rounds = Math.min(30, Math.max(1, parseInt(m.rounds) || 6));
+      if ([0, 2, 3, 4].includes(m.teams)) { this.cfg.teams = m.teams; this.players.forEach((p, i) => p.team = m.teams ? i % m.teams : 0); }
+      this.change();
+    }
+    start() {
+      if (this.phase !== 'lobby' && this.phase !== 'final') return;
+      const av = this.available();
+      if (!this.live().length) return 'Falta al menos un jugador';
+      this.order = this.cfg.mode === 'mix' ? av : av.filter(m => m === this.cfg.mode);
+      if (!this.order.length) return 'Falta contenido para este juego. Agrégalo en Administrar';
+      this.sheet = null; this.players = this.players.filter(p => p.on);
+      this.players.forEach(p => { p.score = 0; p.gain = 0; }); this.round = 0; this.nextRound();
+    }
+    // Lo del nivel elegido; si no llega a `min`, se completa con el nivel más cercano.
+    leveled(items, min = 1) {
+      const L = this.cfg.level; if (!L) return items;
+      for (let d = 0; d < 3; d++) { const l = items.filter(x => Math.abs(x.lv - L) <= d); if (l.length >= min) return l; } return items;
+    }
+    classicSheet(c) {
+      const L = this.cfg.level, all = c.categories.filter(x => x.classic), n = this.s.classicCount;
+      const best = L ? shuffle(all).sort((a, b) => Math.abs(a.lv - L) - Math.abs(b.lv - L)) : all, ids = new Set(best.slice(0, n).map(x => x.id)); return all.filter(x => ids.has(x.id));
+    }
+    fresh(set, items, key = x => x) {
+      let left = items.filter(x => !set.has(key(x)));
+      if (!left.length) { items.forEach(x => set.delete(key(x))); left = items; }
+      const x = pick(left); set.add(key(x)); return x;
+    }
+    nextRound() {
+      if (this.round >= this.cfg.rounds) return this.go('final', 0, null);
+      if (!this.live().length) { this.paused = true; return this.go('scores', 0, this.nextRound); } // nadie conectado: espera a que alguien vuelva
+      this.paused = false;
+      const c = this.getContent(); this.s = c.settings; this.round++;
+      const ok = this.available().filter(m => this.order.includes(m));
+      if (!ok.length) return this.go('final', 0, null);
+      this.mode = ok[(this.round - 1) % ok.length];
+      this.players.forEach(p => { p.gain = 0; p.ans = {}; p.choice = null; p.at = 0; });
+      Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null });
+      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
+      const wheel = (items, label) => { let l = items; if (l.length > 24) l = shuffle(l.filter(x => x !== label)).slice(0, 23).concat(label); return { items: l, target: l.indexOf(label) }; };
+      if (this.mode === 'trivia') {
+        const pool = this.leveled(c.questions), themes = [...new Set(pool.map(q => q.theme))];
+        if (pool.every(q => this.used.qs.has(q.id))) pool.forEach(q => this.used.qs.delete(q.id));
+        const theme = pick([...new Set(pool.filter(q => !this.used.qs.has(q.id)).map(q => q.theme))]);
+        const q = this.fresh(this.used.qs, pool.filter(x => x.theme === theme), x => x.id), opts = shuffle(q.options);
+        this.q = { theme, lv: q.lv, text: q.text, options: opts, correct: opts.indexOf(q.options[0]) };
+        this.wheels = [wheel(themes, theme)];
+      } else if (this.mode === 'rosco') { this.buildRosco(c); this.letter = pick(this.ros.letters); this.wheels = [wheel(this.ros.letters, this.letter)];
+        const s = this.ros.letters.indexOf(this.letter); this.ros.units.forEach(u => { u.cur = s; });
+      } else if (this.mode === 'rain') {
+        const all = this.leveled(c.categories.filter(x => x.quick), 3), cat = this.fresh(this.used.cats, all, x => x.id); this.buildRain(c, cat);
+        this.letter = this.rain.units[0].letter; this.wheels = [wheel(c.letters, this.letter), wheel([...new Set(all.map(x => x.name))], cat.name)];
+      } else {
+        this.letter = this.fresh(this.used.letters, c.letters); this.wheels = [wheel(c.letters, this.letter)];
+        if (this.mode === 'classic') this.cats = this.sheet ||= this.classicSheet(c);
+        else { const all = this.leveled(c.categories.filter(x => x.quick), 3), cat = this.fresh(this.used.cats, all, x => x.id); this.cats = [cat]; this.wheels.push(wheel([...new Set(all.map(x => x.name))], cat.name)); }
+      }
+      const live = this.live(), i = live.findIndex(p => p.id === this.lastTurn);
+      this.turn = this.lastTurn = live[(i + 1) % live.length]?.id;
+      if (this.rain?.turns) this.turn = this.spinner();
+      this.go('ready', 10000, this.spin);
+    }
+    spin() { this.go('spin', SPIN_MS + (this.joker ? 1800 : 700), this.ros?.turns ? this.intro : this.play); }
+
+    /* Lluvia de palabras: una categoría, una letra por equipo y todas las palabras que quepan en el tiempo. */
+    buildRain(c, cat) {
+      const live = this.live(), ids = this.cfg.teams ? [...new Set(live.map(p => p.team))].sort() : live.map(p => p.id), turns = !!this.cfg.teams && this.cfg.turns && ids.length > 1;
+      let l = this.fresh(this.used.letters, c.letters);
+      this.rain = { cat: cat.name, letters: c.letters, turns, k: 0, units: ids.map((id, i) => { if (turns && i) l = this.fresh(this.used.letters, c.letters); return { id, letter: l, words: [] }; }) };
+    }
+    spinner() { const u = this.rain.units[this.rain.k]; return pick(this.live().filter(p => p.team === u.id))?.id; }
+    word(p, text) {
+      const u = this.unitOf(p); if (this.phase !== 'play' || this.mode !== 'rain' || !u || !this.playing(u)) return;
+      let bad = '', add = 0;
+      for (const w of String(text ?? '').slice(0, 200).split(',').map(x => clean(x, 40)).filter(Boolean)) {
+        if (!fits(w, u.letter)) bad = `“${w}” no empieza con ${u.letter}`;
+        else if (u.words.some(x => norm(x.t) === norm(w))) bad = `“${w}” ya está`;
+        else if (u.words.length < 60) { u.words.push({ t: w, by: p.id, votes: new Set(), over: null }); add++; }
+      }
+      if (add) this.change(); return bad;
+    }
+    wordOk(u, w) {
+      if (w.over !== null) return w.over; const rivals = this.live().filter(p => !p.bot && this.unitOf(p) !== u).length;
+      return !(w.votes.size >= 2 && w.votes.size > rivals / 2);
+    }
+    wordVote(p, k, i, host) {
+      const u = this.rain?.units[k], w = u?.words[i]; if (this.phase !== 'wreview' || !w) return;
+      if (host) w.over = !this.wordOk(u, w); else if (p && this.unitOf(p) !== u) w.votes.has(p.id) ? w.votes.delete(p.id) : w.votes.add(p.id); else return;
+      this.change();
+    }
+    endRain() {
+      if (this.phase !== 'wreview') return;
+      this.players.forEach(p => { const u = this.unitOf(p); p.gain = u ? u.words.filter(w => this.wordOk(u, w)).length * this.s.ptsRain : 0; });
+      this.applyJoker(); this.scores();
+    }
+    rainView(me) {
+      const R = this.rain, mine = this.unitOf(me), rv = this.phase === 'wreview', hide = this.phase === 'ready' && !R.k;
+      return { cat: hide ? null : R.cat, turns: R.turns, k: R.k, pts: this.s.ptsRain, mine: mine ? R.units.indexOf(mine) : -1, units: R.units.map((u, k) => ({ id: u.id, letter: rv || (k <= R.k && this.phase !== 'ready') ? u.letter : null, n: u.words.length,
+        words: rv || u === mine || (R.turns && k === R.k) ? u.words.map(w => ({ t: w.t, by: w.by, ok: this.wordOk(u, w), votes: w.votes.size, voted: !!me && w.votes.has(me.id) })) : [] })) };
+    }
+
+    /* Rosco: cada letra trae una pista. Una unidad es un equipo, o un jugador si no hay equipos. */
+    buildRosco(c) {
+      const L = this.cfg.level, own = new Set(c.clues.filter(x => !L || x.lv === L).map(x => letterOf(x.answer))), live = this.live();
+      const letters = shuffle(this.clueLetters(c)).sort((a, b) => own.has(b) - own.has(a)).slice(0, this.s.roscoLetters).sort((a, b) => a.localeCompare(b, 'es'));
+      const deal = () => letters.map(l => { const q = this.fresh(this.used.clues, this.leveled(c.clues.filter(x => letterOf(x.answer) === l), same_ ? 1 : ids.length), x => x.id); return { text: q.text, answer: q.answer }; });
+      const ids = this.cfg.teams ? [...new Set(live.map(p => p.team))].sort() : live.map(p => p.id), same_ = !this.cfg.teams, same = same_ ? deal() : null;
+      const units = ids.map(id => ({ id, qs: same || deal(), st: letters.map(() => 0), given: letters.map(() => ''), cur: 0, last: null, done: false }));
+      this.ros = { letters, units, k: 0, turns: !!this.cfg.teams && this.cfg.turns && units.length > 1, shared: !!same };
+    }
+    unitOf(p) { return p && (this.ros || this.rain)?.units.find(u => u.id === (this.cfg.teams ? p.team : p.id)); }
+    playing(u) { const R = this.ros || this.rain; return !R.turns || R.units[R.k] === u; }
+    intro() { this.go('intro', 5000, this.play); }
+    rosco(p, m) {
+      const u = this.unitOf(p); if (this.phase !== 'play' || this.mode !== 'rosco' || !u || u.done || !this.playing(u) || m.i !== u.cur) return;
+      const i = u.cur, text = clean(m.text, 40);
+      if (m.pass) u.last = { i, pass: true };
+      else { if (!text) return; const ok = matches(text, u.qs[i].answer); u.st[i] = ok ? 1 : 2; u.given[i] = text; u.last = { i, ok, by: p.name, answer: u.qs[i].answer.split('/')[0] }; }
+      const n = u.st.length; let j = 1; while (j <= n && u.st[(i + j) % n]) j++;
+      if (j > n) u.done = true; else u.cur = (i + j) % n;
+      this.change(); this.checkDone();
+    }
+    roscoJudge(k, i) { const u = this.ros?.units[k]; if (this.phase !== 'rreview' || !u || !u.given[i]) return; u.st[i] = u.st[i] === 1 ? 2 : 1; (u.over ||= {})[i] = true; this.change(); }
+    endRosco() {
+      if (this.phase !== 'rreview') return;
+      this.players.forEach(p => { const u = this.unitOf(p); p.gain = u ? u.st.filter(x => x === 1).length * this.s.ptsRosco : 0; });
+      this.applyJoker(); this.scores();
+    }
+    roscoView(me, host) {
+      const R = this.ros, mine = this.unitOf(me), rv = this.phase === 'rreview', on = this.phase === 'play', shown = R.turns ? R.units[R.k] : mine;
+      const v = { letters: R.letters, turns: R.turns, k: R.k, pts: this.s.ptsRosco, mine: mine ? R.units.indexOf(mine) : -1,
+        units: R.units.map(u => ({ id: u.id, st: u.st, cur: u.cur, done: u.done, ok: u.st.filter(x => x === 1).length })) };
+      if (on && shown) Object.assign(v, { q: shown.done ? null : { i: shown.cur, text: shown.qs[shown.cur].text }, last: shown.last });
+      if (rv) v.rows = R.units.flatMap((u, k) => u.qs.map((q, i) => ({ u: k, i, l: R.letters[i], text: q.text, answer: q.answer.split('/')[0], given: u.given[i], ok: u.st[i] === 1, over: !!u.over?.[i] }))
+        .filter(r => (!r.ok || r.over) && (!R.shared || u === mine || ((host || !me) && r.given))));
+      return v;
+    }
+    play() {
+      let t = this.s[this.mode + 'Time']; if (this.joker === 'flash') t = Math.max(5, Math.round(t * .6));
+      this.go('play', t * 1000, this.endPlay);
+    }
+    filled(p) { return this.cats.filter(c => fits(p.ans[c.id] || '', this.letter)).length; }
+    isDone(p) { if (this.mode === 'rosco') { const u = this.unitOf(p); return !u || u.done; } return this.mode === 'trivia' ? p.choice !== null : this.mode === 'quick' ? !!p.at : false; }
+    checkDone() {
+      if (this.mode === 'rain') return;
+      if (this.phase === 'play' && this.mode === 'rosco') { const R = this.ros; if (R.turns ? R.units[R.k].done : this.live().length && this.live().every(p => this.isDone(p))) this.endPlay(); return; }
+      if (this.phase === 'play' && this.mode !== 'classic') { const l = this.live(); if (l.length && l.every(p => this.isDone(p))) this.endPlay(); } }
+    draft(p, ans) {
+      if ((this.phase !== 'play' && this.phase !== 'grace') || !this.cats.length || p.at || !ans) return;
+      const b = this.filled(p); this.cats.forEach(c => { if (typeof ans[c.id] === 'string') p.ans[c.id] = clean(ans[c.id], 40); });
+      if (b !== this.filled(p)) this.change();
+    }
+    submit(p, m) {
+      if (this.phase !== 'play' || this.ros || this.rain) return;
+      if (this.mode === 'trivia') { if (p.choice !== null || ![0, 1, 2, 3].includes(m.choice)) return; p.choice = m.choice; p.at = Date.now(); p.left = Math.max(0, this.deadline - p.at) / this.total; }
+      else {
+        this.draft(p, m.ans);
+        if (this.filled(p) < this.cats.length) return;
+        if (this.mode === 'quick') p.at = Date.now();
+        else { this.basta = p.id; return this.s.graceTime ? this.go('grace', this.s.graceTime * 1000, this.endPlay) : this.endPlay(); }
+      }
+      this.change(); this.checkDone();
+    }
+    endPlay() {
+      if (this.phase !== 'play' && this.phase !== 'grace') return;
+      if (this.rain) {
+        const R = this.rain; if (!R.turns || R.k >= R.units.length - 1) return this.go('wreview', this.s.reviewTime * 2000, this.endRain);
+        this.letter = R.units[++R.k].letter; this.turn = this.spinner();
+        let l = R.letters; if (l.length > 24) l = shuffle(l.filter(x => x !== this.letter)).slice(0, 23).concat(this.letter); this.wheels = [{ items: l, target: l.indexOf(this.letter) }];
+        return this.go('ready', 10000, this.spin);
+      }
+      if (this.mode === 'rosco') {
+        if (this.ros.turns && this.ros.k < this.ros.units.length - 1) { this.ros.k++; return this.intro(); }
+        return this.go('rreview', this.s.reviewTime * 2000, this.endRosco);
+      }
+      if (this.mode === 'trivia') {
+        this.players.forEach(p => { p.gain = p.choice === this.q.correct ? Math.round((this.s.ptsTrivia + this.s.ptsSpeed * p.left) / 5) * 5 : 0; });
+        this.applyJoker(); return this.go('reveal', 7000, this.scores);
+      }
+      // Una pausa breve deja llegar lo último que se escribió antes de que acabara el tiempo.
+      this.go('closing', 500, this.toReview);
+    }
+    toReview() { this.go('review', this.s.reviewTime * 1000, this.nextReview); }
+    late(p, ans) { if (this.phase === 'closing' && this.cats.length && !p.at && ans) this.cats.forEach(c => { if (typeof ans[c.id] === 'string') p.ans[c.id] = clean(ans[c.id], 40); }); }
+    rows(cat) {
+      const voters = this.live().filter(p => !p.bot).length;
+      const rows = this.players.map(p => {
+        const text = p.ans[cat.id] || '', k = cat.id + ':' + p.id, v = this.votes[k] || new Set();
+        const auto = fits(text, this.letter), others = Math.max(1, voters - (p.bot || !p.on ? 0 : 1));
+        let ok = auto && !(v.size >= 2 && v.size > others / 2); if (k in this.over) ok = this.over[k] && !!text;
+        return { pid: p.id, text, key: norm(text), ok, votes: v.size, v, over: k in this.over, at: p.at || Infinity };
+      });
+      const count = {}; rows.forEach(r => { if (r.ok) count[r.key] = (count[r.key] || 0) + 1; });
+      const first = this.mode === 'quick' ? rows.filter(r => r.ok && r.at < Infinity).sort((a, b) => a.at - b.at)[0] : null;
+      rows.forEach(r => { r.rep = r.ok && count[r.key] > 1; r.first = r === first; r.pts = r.ok ? (r.rep ? this.s.ptsRepeat : this.s.ptsUnique) + (r.first ? this.s.ptsFirst : 0) : 0; });
+      return rows;
+    }
+    vote(p, pid) {
+      if (this.phase !== 'review' || !p || p.id === pid || !this.P(pid)) return;
+      const k = this.cats[this.rev].id + ':' + pid, s = this.votes[k] ||= new Set(); s.has(p.id) ? s.delete(p.id) : s.add(p.id); this.change();
+    }
+    judge(pid) {
+      if (this.phase !== 'review') return; const cat = this.cats[this.rev], r = this.rows(cat).find(x => x.pid === pid);
+      if (r?.text) { this.over[cat.id + ':' + pid] = !r.ok; this.change(); }
+    }
+    nextReview() {
+      if (this.phase !== 'review') return;
+      if (++this.rev < this.cats.length) return this.toReview();
+      this.cats.forEach(c => this.rows(c).forEach(r => { const p = this.P(r.pid); if (p) p.gain += r.pts; }));
+      this.applyJoker(); this.scores();
+    }
+    applyJoker() {
+      if (this.joker === 'double') this.players.forEach(p => p.gain *= 2);
+      if (this.joker === 'steal') {
+        const best = [...this.players].sort((a, b) => b.gain - a.gain)[0];
+        const lead = [...this.players].filter(p => p !== best && p.score > 0).sort((a, b) => b.score - a.score)[0];
+        if (best?.gain && lead) { const n = Math.min(100, lead.score); best.gain += n; lead.gain -= n; this.stolen = { by: best.id, from: lead.id, n }; }
+      }
+      this.players.forEach(p => p.score += p.gain);
+    }
+    scores() { this.go('scores', 8000, this.nextRound); }
+    skip() { if (this.next && this.phase !== 'closing' && this.phase !== 'lobby') this.next(); }
+    lobby() { this.paused = false; this.players = this.players.filter(p => p.on); this.go('lobby', 0, null); }
+
+    view(pid, host) {
+      const me = this.P(pid), ph = this.phase, showQ = ['play', 'reveal', 'scores'].includes(ph) && this.q, active = !['lobby', 'final'].includes(ph);
+      const v = { t: 'state', code: this.code, phase: ph, gen: this.gen, round: this.round, rounds: this.cfg.rounds, cfg: this.cfg, mode: active ? this.mode : null, host, me: pid || null,
+        left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0, total: this.total || 0,
+        players: this.players.map(p => ({ id: p.id, name: p.name, av: p.av, team: p.team, score: p.score, gain: p.gain, on: p.on, bot: p.bot, done: active && this.isDone(p), fill: active && this.mode === 'classic' ? this.filled(p) : 0 })) };
+      if (!active) return v;
+      if (this.rain) v.rain = this.rainView(me);
+      if (this.ros) v.ros = this.roscoView(me, host);
+      Object.assign(v, { turn: this.turn, basta: this.basta });
+      if (ph === 'ready') v.wheels = this.wheels.map(w => ({ items: w.items }));
+      else {
+        Object.assign(v, { wheels: ph === 'spin' ? this.wheels : null, joker: this.joker, letter: this.letter, cats: this.cats.map(c => ({ id: c.id, name: c.name })), theme: this.q?.theme, lv: this.q?.lv });
+        if (showQ) { v.q = { text: this.q.text, options: this.q.options }; if (ph !== 'play') { v.q.correct = this.q.correct; v.q.counts = [0, 1, 2, 3].map(i => this.players.filter(p => p.choice === i).length); } }
+        if (me) { v.ans = me.ans; v.choice = me.choice; v.sent = !!me.at; }
+        if (ph === 'review') v.review = { i: this.rev, n: this.cats.length, rows: this.rows(this.cats[this.rev]).map(({ v: s, key, at, ...r }) => ({ ...r, voted: s.has(pid) })) };
+        if (ph === 'scores' || ph === 'reveal') v.stolen = this.stolen;
+      }
+      return v;
+    }
+  }
+
+  // Une conexiones y salas. Una conexión es { send(obj) }.
+  class Hub {
+    constructor(getContent, { bots } = {}) { this.rooms = new Map(); this.getContent = getContent; this.bots = bots; }
+    push(room) {
+      if (room.queued) return; room.queued = true;
+      setTimeout(() => { room.queued = false; if (room.dead) return; room.conns.forEach(c => c.send(room.view(c.pid, c.host))); this.bots?.(room); }, 25);
+    }
+    create() {
+      if (this.rooms.size >= 500) return null;
+      let code; do code = Array.from({ length: 4 }, () => pick('ABCDEFGHJKLMNPRSTUVWXYZ')).join(''); while (this.rooms.has(code));
+      const r = new Room(code, this.getContent, x => this.push(x)); r.conns = new Set(); r.tokens = new Map(); this.rooms.set(code, r); return r;
+    }
+    attach(c, room, pid, host, token) {
+      if (c.room) this.close(c);
+      Object.assign(c, { room, pid, host, token }); room.conns.add(c); if (pid) room.setOn(pid, true);
+      c.send({ t: 'joined', code: room.code, token }); this.push(room);
+    }
+    close(c) {
+      const r = c.room; if (!r) return; r.conns.delete(c); c.room = null;
+      if (c.pid && ![...r.conns].some(x => x.pid === c.pid)) r.setOn(c.pid, false);
+    }
+    sweep(ms = 2 * 3600e3) { for (const [k, r] of this.rooms) if (!r.conns.size && Date.now() - r.touched > ms) { r.destroy(); this.rooms.delete(k); } }
+    handle(c, m) {
+      if (!m || typeof m !== 'object') return;
+      const err = text => c.send({ t: 'error', text });
+      if (m.t === 'create') {
+        const r = this.create(); if (!r) return err('No hay salas libres. Intenta en un rato');
+        const p = m.play ? r.addPlayer(m.name, m.av) : null, tk = uid(24); r.tokens.set(tk, { pid: p?.id, host: true });
+        return this.attach(c, r, p?.id, true, tk);
+      }
+      if (m.t === 'join' || m.t === 'rejoin') {
+        const r = this.rooms.get(String(m.code || '').toUpperCase().trim());
+        if (!r) return m.t === 'rejoin' ? c.send({ t: 'gone' }) : err('No encontramos esa sala. Revisa el código');
+        if (m.t === 'rejoin') { const s = r.tokens.get(m.token); if (!s || (s.pid && !r.P(s.pid) && !s.host)) return c.send({ t: 'gone' }); return this.attach(c, r, r.P(s.pid) ? s.pid : undefined, s.host, m.token); }
+        const p = r.addPlayer(m.name, m.av); if (!p) return err('La sala está llena');
+        const tk = uid(24); r.tokens.set(tk, { pid: p.id, host: false }); return this.attach(c, r, p.id, false, tk);
+      }
+      const r = c.room; if (!r) return; const me = r.P(c.pid);
+      switch (m.t) {
+        case 'leave': { const id = c.pid; this.close(c); if (id) { r.tokens.forEach((s, k) => { if (s.pid === id && !s.host) r.tokens.delete(k); }); r.remove(id); } return c.send({ t: 'gone' }); }
+        case 'spin': if (r.phase === 'ready' && (c.pid === r.turn || c.host)) r.spin(); return;
+        case 'draft': if (me) { r.draft(me, m.ans); r.late(me, m.ans); } return;
+        case 'submit': if (me) r.submit(me, m); return;
+        case 'word': { const e = me && r.word(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
+        case 'wvote': return r.wordVote(me, m.u, m.i, c.host);
+        case 'rosco': if (me) r.rosco(me, m); return;
+        case 'vote': return void r.vote(me, m.pid);
+        case 'team': if (me && r.phase === 'lobby' && r.cfg.teams) { me.team = (me.team + 1) % r.cfg.teams; r.change(); } return;
+        case 'sticker': { const n = Date.now(); if (!me || n - (c.st || 0) < 700 || !(m.i >= 0 && m.i < 6)) return; c.st = n; r.conns.forEach(x => x.send({ t: 'sticker', pid: me.id, i: m.i | 0 })); return; }
+      }
+      if (!c.host) return;
+      switch (m.t) {
+        case 'config': return r.configure(m);
+        case 'start': { const e = r.start(); return e ? err(e) : undefined; }
+        case 'skip': if (m.gen === r.gen) r.skip(); return;
+        case 'rjudge': return r.roscoJudge(m.u, m.i);
+        case 'judge': return r.judge(m.pid);
+        case 'lobby': return r.lobby();
+        case 'bot': if (this.bots && r.phase === 'lobby') r.addPlayer(pick(['Lucía', 'Mateo', 'Sofi', 'Beto', 'Caro', 'Nico', 'Vale', 'Tito']), rnd(12), true); return;
+        case 'kick': { const x = r.P(m.pid); if (!x || x.id === c.pid) return; r.tokens.forEach((s, k) => { if (s.pid === x.id) r.tokens.delete(k); });
+          [...r.conns].filter(k => k.pid === x.id).forEach(k => { r.conns.delete(k); k.room = null; k.send({ t: 'gone', text: 'El anfitrión te sacó de la sala' }); }); return r.remove(x.id); }
+      }
+    }
+  }
+  const api = { Room, Hub, cleanContent, fits, norm, letterOf, matches, uid, SPIN_MS };
+  if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
+})(this);
