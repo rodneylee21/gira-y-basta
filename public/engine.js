@@ -1,7 +1,7 @@
 // Motor del juego. Es el mismo en el servidor (Node) y en la demo del navegador.
 (function (root) {
   const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw', 'spy'];
-  const JOKERS = ['double', 'flash', 'steal'];
+  const JOKERS = ['double', 'flash', 'steal'], REVIEWS = ['review', 'rreview', 'wreview', 'reveal'];
   const SPIN_MS = 4800;
   const rnd = n => Math.floor(Math.random() * n);
   const pick = a => a[rnd(a.length)];
@@ -63,8 +63,8 @@
 
   class Room {
     constructor(code, getContent, onChange) {
-      Object.assign(this, { code, getContent, onChange, players: [], rains: [], phase: 'lobby', round: 0, gen: 0,
-        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
+      Object.assign(this, { code, getContent, onChange, players: [], pend: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
+        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
     }
     P(id) { return this.players.find(p => p.id === id); }
     live() { return this.players.filter(p => p.on); }
@@ -83,7 +83,7 @@
     setOn(id, on) { const p = this.P(id); if (p) { p.on = on; if (!on) this.checkDone(); if (on && this.paused) { this.paused = false; return this.go('scores', 4000, this.nextRound); } this.change(); } }
     change() { this.touched = Date.now(); this.onChange(this); }
     go(phase, ms, next) {
-      clearTimeout(this.timer); this.phase = phase; this.total = ms; this.deadline = ms ? Date.now() + ms : 0; this.next = next; this.gen++;
+      clearTimeout(this.timer); this.oks.clear(); this.phase = phase; this.total = ms; this.deadline = ms ? Date.now() + ms : 0; this.next = next; this.gen++;
       if (ms) { this.timer = setTimeout(() => { try { next.call(this); } catch (e) { console.error(e); this.lobby(); } }, ms); // un error en una sala no tumba a las demás
         this.timer.unref?.(); }
       this.change();
@@ -107,6 +107,7 @@
       if (this.phase !== 'lobby') return;
       if (m.mode === 'mix' || MODES.includes(m.mode)) { if (['rosco', 'rain', 'survey'].includes(m.mode) && this.cfg.mode !== m.mode && !this.cfg.teams) m.teams = 2; this.cfg.mode = m.mode; }
       if ([0, 1, 2, 3].includes(m.level)) this.cfg.level = m.level;
+      if (typeof m.late === 'boolean') this.cfg.late = m.late;
       if (typeof m.turns === 'boolean') this.cfg.turns = m.turns;
       if (m.rounds) this.cfg.rounds = Math.min(30, Math.max(1, parseInt(m.rounds) || 6));
       if ([0, 2, 3, 4].includes(m.teams)) { this.cfg.teams = m.teams; this.players.forEach((p, i) => p.team = m.teams ? i % m.teams : 0); }
@@ -119,7 +120,7 @@
       const need = m => ({ know: 2, draw: 2, spy: 3 })[m] || 1, few = need(this.cfg.mode); if (this.live().length < few) return `Este juego necesita al menos ${few} jugadores`;
       this.stars = {}; this.order = this.cfg.mode === 'mix' ? shuffle(av.filter(m => this.live().length >= need(m))) : av.filter(m => m === this.cfg.mode);
       if (!this.order.length) return 'Falta contenido para este juego. Agrégalo en Administrar';
-      this.sheet = null; this.rains = []; this.players = this.players.filter(p => p.on);
+      this.sheet = null; this.pend = []; this.grading = false; this.players = this.players.filter(p => p.on);
       this.players.forEach(p => { p.score = 0; p.gain = 0; }); this.round = 0; this.nextRound();
     }
     // Lo del nivel elegido; si no llega a `min`, se completa con el nivel más cercano.
@@ -139,14 +140,14 @@
     nextRound() {
       if (!this.live().length) { this.paused = true; return this.go('scores', 0, this.nextRound); } // nadie conectado: espera a que alguien vuelva
       this.paused = false;
-      if (this.round >= this.cfg.rounds) return this.rains.length ? this.startGrading() : this.go('final', 0, null);
+      if (this.round >= this.cfg.rounds) return this.pend.length ? this.startGrading() : this.go('final', 0, null);
       const c = this.getContent(); this.s = c.settings; this.round++;
       const av = this.available(), ok = this.order.filter(m => av.includes(m));
-      if (!ok.length) return this.rains.length ? this.startGrading() : this.go('final', 0, null);
+      if (!ok.length) return this.pend.length ? this.startGrading() : this.go('final', 0, null);
       this.mode = ok[(this.round - 1) % ok.length];
       this.players.forEach(p => { p.gain = 0; p.ans = {}; p.choice = null; p.at = 0; });
       Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null, sv: null, dr: null, sp: null });
-      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(['survey', 'know', 'draw', 'spy'].includes(this.mode) ? ['double'] : ['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
+      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(['survey', 'know', 'draw', 'spy'].includes(this.mode) ? ['double'] : this.cfg.late || ['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
       const wheel = (items, label) => { let l = items; if (l.length > 24) l = shuffle(l.filter(x => x !== label)).slice(0, 23).concat(label); return { items: l, target: l.indexOf(label) }; };
       if (this.mode === 'survey') return this.startSurvey(c);
       if (this.mode === 'trivia') {
@@ -219,7 +220,7 @@
     endKnow() {
       const who = this.q.who, w = this.P(who); this.q.correct = w?.choice ?? -1; const g = this.players.filter(p => p.id !== who && p.choice !== null), ok = g.filter(p => p.choice === this.q.correct);
       this.players.forEach(p => { p.gain = ok.includes(p) ? this.s.ptsKnow : 0; }); if (w && ok.length) w.gain = Math.round(this.s.ptsKnow * ok.length / g.length / 5) * 5;
-      this.applyJoker(); this.go('reveal', 9000, this.scores);
+      this.applyJoker(); this.go('reveal', this.grading ? 7000 : 9000, this.scores);
     }
 
     /* Dibuja y adivina: por equipos adivina solo el equipo de quien dibuja; sin equipos, todos los demás. */
@@ -310,20 +311,35 @@
       const u = this.rain?.units[k], w = u?.words[i], mine = this.unitOf(p); if (this.phase !== 'wreview' || !w || !mine || mine === u) return;
       w.bad = w.bad ? null : p.name; this.change();
     }
-    startGrading() {
-      this.players.forEach(p => { p.gain = 0; }); Object.assign(this, { mode: 'rain', gi: -1, joker: null, stolen: null, basta: null, q: null, ros: null, sv: null, cats: [] }); this.nextGrade();
+    // Las rondas se guardan y se califican todas juntas al terminar la partida.
+    saveRound(phase = 'saved', ms = 2500) {
+      const { mode, round, joker, q, letter, cats, ros, rain } = this;
+      this.pend.push({ mode, round, joker, q, letter, cats, ros, rain, ps: new Map(this.players.map(p => [p.id, { ans: p.ans, choice: p.choice, at: p.at, left: p.left }])) }); this.go(phase, ms, this.nextRound);
     }
+    startGrading() { this.gi = -1; this.grading = true; this.go('gintro', 4000, this.nextGrade); }
     nextGrade() {
-      if (++this.gi < this.rains.length) {
-        this.rain = this.rains[this.gi]; const n = Math.max(...this.rain.units.map(u => u.words.length));
-        return this.go('wreview', Math.min(120, Math.max(this.s.reviewTime * 2, n * 4)) * 1000, this.nextGrade);
-      }
-      this.rains.forEach(R => { this.rain = R; this.players.forEach(p => { p.gain += (this.unitOf(p)?.words.filter(w => !w.bad).length || 0) * this.s.ptsRain * (R.double ? 2 : 1); }); });
-      this.rains = []; this.applyJoker(); this.scores();
+      const e = this.pend[++this.gi]; this.players.forEach(p => { p.gain = 0; });
+      if (!e) { this.pend = []; this.grading = false; this.round = this.cfg.rounds; return this.go('final', 0, null); }
+      const { ps, ...rest } = e; Object.assign(this, { basta: null, votes: {}, over: {}, rev: 0, stolen: null, sv: null, dr: null, sp: null }, rest);
+      this.players.forEach(p => Object.assign(p, { ans: {}, choice: null, at: 0 }, ps.get(p.id)));
+      if (this.mode === 'trivia') return this.endTrivia();
+      if (this.mode === 'know') return this.endKnow();
+      if (this.mode === 'rosco') return this.go('rreview', this.s.reviewTime * 2000, this.endRosco);
+      if (this.mode === 'rain') { const n = Math.max(...this.rain.units.map(u => u.words.length)); return this.go('wreview', Math.min(120, Math.max(this.s.reviewTime * 2, n * 4)) * 1000, this.endRain); }
+      this.toReview();
+    }
+    endRain() {
+      if (this.phase !== 'wreview') return;
+      this.players.forEach(p => { p.gain = (this.unitOf(p)?.words.filter(w => !w.bad).length || 0) * this.s.ptsRain; }); this.applyJoker(); this.scores();
+    }
+    // Al revisar, si todos tocan "Listo" se avanza sin esperar el reloj.
+    ok(p) {
+      if (!REVIEWS.includes(this.phase) || this.oks.has(p.id)) return; this.oks.add(p.id);
+      const l = this.live().filter(x => !x.bot); if (l.every(x => this.oks.has(x.id))) this.next(); else this.change();
     }
     rainView(me) {
-      const R = this.rain, mine = this.unitOf(me), rv = this.phase === 'wreview', hide = this.phase === 'ready' && !R.k, sum = id => this.rains.reduce((n, x) => n + (x.units.find(u => u.id === id)?.words.length || 0), 0);
-      return { cat: hide ? null : R.cat, g: rv ? { i: this.gi, n: this.rains.length, round: R.round, double: R.double } : null, turns: R.turns, k: R.k, pts: this.s.ptsRain, mine: mine ? R.units.indexOf(mine) : -1, units: R.units.map((u, k) => ({ id: u.id, letter: rv || (k <= R.k && this.phase !== 'ready') ? u.letter : null, n: u.words.length, sum: sum(u.id),
+      const R = this.rain, mine = this.unitOf(me), rv = this.phase === 'wreview', hide = this.phase === 'ready' && !R.k, sum = id => this.pend.reduce((n, x) => n + (x.rain?.units.find(u => u.id === id)?.words.length || 0), 0);
+      return { cat: hide ? null : R.cat, g: rv ? { i: this.gi, n: this.pend.length, double: this.joker === 'double' } : null, turns: R.turns, k: R.k, pts: this.s.ptsRain, mine: mine ? R.units.indexOf(mine) : -1, units: R.units.map((u, k) => ({ id: u.id, letter: rv || (k <= R.k && this.phase !== 'ready') ? u.letter : null, n: u.words.length, sum: sum(u.id),
         words: rv || u === mine || (R.turns && k === R.k) ? u.words.map(w => ({ t: w.t, bad: w.bad })) : [] })) };
     }
 
@@ -356,9 +372,9 @@
     }
     roscoView(me, host) {
       const R = this.ros, mine = this.unitOf(me), rv = this.phase === 'rreview', on = this.phase === 'play', shown = R.turns ? R.units[R.k] : mine;
-      const v = { letters: R.letters, turns: R.turns, k: R.k, pts: this.s.ptsRosco, mine: mine ? R.units.indexOf(mine) : -1,
-        units: R.units.map(u => ({ id: u.id, st: u.st, cur: u.cur, done: u.done, ok: u.st.filter(x => x === 1).length })) };
-      if (on && shown) Object.assign(v, { q: shown.done ? null : { i: shown.cur, text: shown.qs[shown.cur].text }, last: shown.last });
+      const hush = this.cfg.late && !rv, v = { letters: R.letters, turns: R.turns, k: R.k, pts: this.s.ptsRosco, mine: mine ? R.units.indexOf(mine) : -1,
+        units: R.units.map(u => ({ id: u.id, st: hush ? u.st.map(x => x ? 3 : 0) : u.st, cur: u.cur, done: u.done, ok: u.st.filter(x => hush ? x : x === 1).length })) };
+      if (on && shown) Object.assign(v, { q: shown.done ? null : { i: shown.cur, text: shown.qs[shown.cur].text }, last: hush && shown.last && !shown.last.pass ? { i: shown.last.i, sent: true, text: shown.given[shown.last.i] } : shown.last });
       if (rv) v.rows = R.units.flatMap((u, k) => u.qs.map((q, i) => ({ u: k, i, l: R.letters[i], text: q.text, answer: q.answer.split('/')[0], given: u.given[i], ok: u.st[i] === 1, over: !!u.over?.[i] }))
         .filter(r => (!r.ok || r.over) && (!R.shared || u === mine || ((host || !me) && r.given))));
       return v;
@@ -394,23 +410,24 @@
     endPlay() {
       if (this.phase !== 'play' && this.phase !== 'grace') return;
       if (this.rain) {
-        const R = this.rain; if (!R.turns || R.k >= R.units.length - 1) { R.round = this.round; R.double = this.joker === 'double'; this.rains.push(R); return this.go('tally', 6000, this.nextRound); }
+        const R = this.rain; if (!R.turns || R.k >= R.units.length - 1) return this.saveRound('tally', 4000);
         this.letter = R.units[++R.k].letter; this.turn = this.spinner();
         let l = R.letters; if (l.length > 24) l = shuffle(l.filter(x => x !== this.letter)).slice(0, 23).concat(this.letter); this.wheels = [{ items: l, target: l.indexOf(this.letter) }];
         return this.go('ready', 10000, this.spin);
       }
       if (this.mode === 'rosco') {
         if (this.ros.turns && this.ros.k < this.ros.units.length - 1) { this.ros.k++; return this.intro(); }
-        return this.go('rreview', this.s.reviewTime * 2000, this.endRosco);
+        return this.cfg.late ? this.saveRound() : this.go('rreview', this.s.reviewTime * 2000, this.endRosco);
       }
       if (this.dr) return this.endDraw();
-      if (this.mode === 'know') return this.endKnow();
-      if (this.mode === 'trivia') {
-        this.players.forEach(p => { p.gain = p.choice === this.q.correct ? Math.round((this.s.ptsTrivia + this.s.ptsSpeed * p.left) / 5) * 5 : 0; });
-        this.applyJoker(); return this.go('reveal', 7000, this.scores);
-      }
+      if (this.mode === 'know') return this.cfg.late ? this.saveRound() : this.endKnow();
+      if (this.mode === 'trivia') return this.cfg.late ? this.saveRound() : this.endTrivia();
       // Una pausa breve deja llegar lo último que se escribió antes de que acabara el tiempo.
-      this.go('closing', 500, this.toReview);
+      this.go('closing', 500, () => this.cfg.late ? this.saveRound() : this.toReview());
+    }
+    endTrivia() {
+      this.players.forEach(p => { p.gain = p.choice === this.q.correct ? Math.round((this.s.ptsTrivia + this.s.ptsSpeed * p.left) / 5) * 5 : 0; });
+      this.applyJoker(); return this.go('reveal', 7000, this.scores);
     }
     toReview() { this.go('review', this.s.reviewTime * 1000, this.nextReview); }
     late(p, ans) { if (this.phase === 'closing' && this.cats.length && !p.at && ans) this.cats.forEach(c => { if (typeof ans[c.id] === 'string') p.ans[c.id] = clean(ans[c.id], 40); }); }
@@ -450,7 +467,7 @@
       }
       this.players.forEach(p => p.score += p.gain);
     }
-    scores() { this.go('scores', 8000, this.nextRound); }
+    scores() { if (this.grading) return this.nextGrade(); if (this.cfg.late) return this.nextRound(); this.go('scores', 8000, this.nextRound); }
     skip() { if (this.next && this.phase !== 'closing' && this.phase !== 'lobby') this.next(); }
     lobby() { this.paused = false; this.players = this.players.filter(p => p.on); this.go('lobby', 0, null); }
 
@@ -459,6 +476,8 @@
       const v = { t: 'state', code: this.code, phase: ph, gen: this.gen, round: this.round, rounds: this.cfg.rounds, cfg: this.cfg, mode: active ? this.mode : null, host, me: pid || null,
         left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0, total: this.total || 0,
         players: this.players.map(p => ({ id: p.id, name: p.name, av: p.av, team: p.team, score: p.score, gain: p.gain, on: p.on, bot: p.bot, done: active && this.isDone(p), fill: active && this.mode === 'classic' ? this.filled(p) : 0 })) };
+      v.pend = this.pend.length; if (REVIEWS.includes(ph)) v.oks = { me: this.oks.has(pid), n: this.oks.size, of: this.live().filter(p => !p.bot).length };
+      if (this.grading) v.grade = { i: this.gi + 1, n: this.pend.length };
       if (!active) return v;
       if (this.sv) v.sv = this.surveyView(me);
       if (this.rain) v.rain = this.rainView(me);
@@ -529,6 +548,7 @@
         case 'inkall': if (r.dr && ['play', 'dreveal'].includes(r.phase)) c.send({ t: 'ink', o: 'all', s: r.dr.strokes }); return;
         case 'swap': return void (me && r.swapWord(me));
         case 'guess': { const e = me && r.guess(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
+        case 'ok': if (me && (m.gen === undefined || m.gen === r.gen)) r.ok(me); return;
         case 'clue': { const e = me && r.clue(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'accuse': return void (me && r.accuse(me, m.pid));
         case 'unmask': return void (me && r.unmask(me, m.text));

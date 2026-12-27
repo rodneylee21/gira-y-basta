@@ -1,5 +1,5 @@
 const t = require('node:test'), A = require('node:assert'); const { Room, Hub, cleanContent, fits } = require('../public/engine.js'), { DEFAULT_CONTENT } = require('../public/content.js');
-const make = (mode, n = 3) => { const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const r = new Room('TEST', () => c, () => {}); for (let i = 0; i < n; i++) r.addPlayer('J' + i, i); r.configure({ mode, rounds: 2 }); A.equal(r.start(), undefined); r.spin(); r.play(); return r; };
+const make = (mode, n = 3) => { const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const r = new Room('TEST', () => c, () => {}); for (let i = 0; i < n; i++) r.addPlayer('J' + i, i); r.configure({ mode, rounds: 2, late: false }); A.equal(r.start(), undefined); r.spin(); r.play(); return r; };
 t('letras, tildes, artículos y ñ', () => { A.ok(fits('Árbol', 'A')); A.ok(fits('El Oso', 'O')); A.ok(fits('ñandú', 'Ñ')); A.ok(!fits('ñandú', 'N')); A.ok(!fits('Perro', 'G')); A.ok(!fits('A', 'A')); });
 t('basta clásico: única, repetida, voto y anfitrión', () => {
   const r = make('classic'), [a, b, c] = r.players, L = r.letter, all = w => Object.fromEntries(r.cats.map(x => [x.id, L + w]));
@@ -78,9 +78,9 @@ t('lluvia de palabras: se califica al final y solo al rival', () => {
     r.endPlay(); A.equal(r.phase, 'ready'); A.equal(r.P(r.turn).team, 1); r.spin(); r.play(); r.word(b, w.letter + 'uno'); r.grade(b, 0, 0); A.equal(u.words[0].bad, null);
     r.endPlay(); A.equal(r.phase, 'tally'); A.equal(r.view(a.id).rain.units[0].sum, 2 * n); A.deepEqual(r.players.map(p => p.score), [0, 0, 0, 0]); r.nextRound();
   }
-  A.equal(r.phase, 'wreview'); const u = r.rain.units[0]; r.grade(a, 0, 0); r.grade(c, 0, 0); r.grade(null, 0, 0); A.equal(u.words[0].bad, null); r.grade(b, 0, 0); A.equal(u.words[0].bad, b.name); r.grade(b, 0, 1); r.grade(b, 0, 1); r.grade(a, 9, 9);
-  r.players.forEach(p => r.view(p.id)); r.view(null, true); r.rains[1].double = true; r.nextGrade(); A.equal(r.phase, 'wreview'); r.grade(a, 1, 0); r.nextGrade();
-  A.equal(r.phase, 'scores'); A.deepEqual(r.players.map(p => p.score), [100, 20, 100, 20]); r.nextRound(); A.equal(r.phase, 'final'); r.destroy();
+  A.equal(r.phase, 'gintro'); r.nextGrade(); A.equal(r.phase, 'wreview'); const u = r.rain.units[0]; r.grade(a, 0, 0); r.grade(c, 0, 0); r.grade(null, 0, 0); A.equal(u.words[0].bad, null); r.grade(b, 0, 0); A.equal(u.words[0].bad, b.name); r.grade(b, 0, 1); r.grade(b, 0, 1); r.grade(a, 9, 9);
+  r.players.forEach(p => r.view(p.id)); r.view(null, true); r.pend[1].joker = 'double'; r.skip(); A.equal(r.phase, 'wreview'); r.grade(a, 1, 0); r.skip();
+  A.equal(r.phase, 'final'); A.deepEqual(r.players.map(p => p.score), [100, 20, 100, 20]); r.destroy();
 });
 t('lluvia a la vez: nadie ve las palabras de otros', () => {
   const r = make('rain', 2); r.lobby(); r.configure({ turns: false }); r.start(); r.spin(); r.play(); const [a, b] = r.players; r.word(a, r.letter + 'secreta');
@@ -104,7 +104,7 @@ t('100 personas dicen: banco válido y reconoce todas sus formas', () => {
   for (const l of [1, 2, 3]) A.ok(c.surveys.filter(q => q.lv === l).length >= 15);
 });
 t('100 personas dicen: turno, errores, robo y puntos', () => {
-  const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const r = new Room('T', () => c, () => {}); for (let i = 0; i < 4; i++) r.addPlayer('J' + i, i); r.configure({ mode: 'survey', rounds: 2 }); r.start();
+  const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const r = new Room('T', () => c, () => {}); for (let i = 0; i < 4; i++) r.addPlayer('J' + i, i); r.configure({ mode: 'survey', rounds: 2, late: false }); r.start();
   const [a, b, d] = r.players, V = r.sv, w = i => V.ans[i].t.split('/')[0]; A.equal(r.phase, 'buzz'); A.equal(r.cfg.teams, 2); A.ok(!JSON.stringify(r.view(a.id, true)).includes(JSON.stringify(w(0)))); r.say(a, w(0)); A.equal(V.bank, 0);
   r.buzz(b); A.equal(V.k, 1); r.buzz(a); A.equal(V.k, 1); r.say(a, w(0)); A.equal(V.bank, 0); r.say(b, w(0)); A.equal(V.bank, V.ans[0].p); A.match(r.say(b, w(0)), /ya está/); A.equal(V.strikes, 0);
   r.say(b, 'zzzz'); r.strike(''); A.equal(V.strikes, 2); r.say(b, 'qqqq'); A.equal(r.phase, 'steal'); r.say(b, w(1)); A.equal(r.phase, 'steal'); r.say(d, w(1)); A.equal(r.phase, 'sreveal');
@@ -112,7 +112,7 @@ t('100 personas dicen: turno, errores, robo y puntos', () => {
   r.buzz(a); r.sv.ans.forEach(x => r.say(a, x.t.split('/')[0])); A.equal(r.phase, 'sreveal'); A.equal(a.score, p + 100); r.scores(); r.nextRound(); A.equal(r.phase, 'final'); r.destroy();
   const s = new Room('T', () => c, () => {}); s.addPlayer('Solo', 1); s.configure({ mode: 'survey' }); s.start(); s.buzz(s.players[0]); s.strike(''); s.strike(''); s.strike(''); A.equal(s.phase, 'sreveal'); s.destroy();
 });
-const party = (mode, n, cfg = {}) => { const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const r = new Room('T', () => c, () => {}); for (let i = 0; i < n; i++) r.addPlayer('J' + i, i); r.configure({ mode, rounds: 3, ...cfg }); const e = r.start(); return Object.assign(r, { e }); };
+const party = (mode, n, cfg = {}) => { const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const r = new Room('T', () => c, () => {}); for (let i = 0; i < n; i++) r.addPlayer('J' + i, i); r.configure({ mode, rounds: 3, late: false, ...cfg }); const e = r.start(); return Object.assign(r, { e }); };
 t('¿Cuánto me conoces?: secreto, puntos y turnos', () => {
   const c = cleanContent(DEFAULT_CONTENT); A.equal(c.about.length, DEFAULT_CONTENT.about.length); A.ok(c.about.every(q => q.text.includes('{n}') && q.options.length === 4)); A.equal(new Set(c.about.map(q => q.text)).size, c.about.length);
   A.match(party('know', 1).e, /2 jugadores/); const r = party('know', 3), seen = new Set();
@@ -145,4 +145,13 @@ t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
   { const { r, imp, crew } = run(4); r.go('ivote', 0, null); crew.forEach(p => r.accuse(p, imp.id)); r.remove(imp.id); A.equal(r.phase, 'ireveal'); r.view(crew[0].id); r.destroy(); }
   { const { r } = run(4); r.players.forEach(p => r.setOn(p.id, false)); r.nextClue(); A.equal(r.phase, 'ivote'); r.endVotes(); r.scores(); r.nextRound(); A.ok(r.paused); r.view(null, true); r.destroy(); }
   const old = { ...c, v: 5, about: c.about.slice(0, 3) }; delete old.secrets; const u = cleanContent(require('../public/content.js').upgrade(old)); A.equal(u.about.length, 3); A.equal(u.secrets.length, c.secrets.length);
+});
+t('resultados al final: sin revelar nada durante las rondas y con los mismos puntos', () => {
+  const r = party('trivia', 2, { late: true }), [a, b] = r.players;
+  for (let i = 0; i < 3; i++) { A.equal(r.phase, 'ready'); r.spin(); r.play(); r.submit(a, { choice: r.q.correct }); r.submit(b, { choice: (r.q.correct + 1) % 4 }); A.equal(r.phase, 'saved'); A.ok(!JSON.stringify(r.view(a.id, true)).includes('"correct"')); A.equal(a.score, 0); r.skip(); }
+  A.equal(r.phase, 'gintro'); r.skip(); for (let i = 0; i < 3; i++) { A.equal(r.phase, 'reveal'); A.equal(r.round, i + 1); A.equal(a.choice, r.q.correct); A.deepEqual(r.view(a.id).grade, { i: i + 1, n: 3 }); r.ok(a); A.equal(r.phase, 'reveal'); r.ok(a); r.ok(b); } A.equal(r.phase, 'final'); A.ok(a.score >= 570); A.equal(b.score, 0); r.destroy();
+  const q = party('quick', 2, { late: true }), words = []; for (let i = 0; i < 3; i++) { q.spin(); q.play(); const w = q.letter + 'ola' + 'xyz'[i]; words.push(w); q.submit(q.players[0], { ans: { [q.cats[0].id]: w } }); q.endPlay(); q.skip(); q.next(); if (q.phase === 'saved') q.skip(); }
+  if (q.phase === 'gintro') q.skip(); for (const w of words) { A.equal(q.phase, 'review'); const v = q.view(q.players[1].id); A.equal(v.review.rows[0].text, w); A.ok(w.startsWith(v.letter)); q.skip(); } A.equal(q.phase, 'final'); A.ok(q.players[0].score > 0); q.destroy();
+  const s = party('rosco', 2, { late: true, turns: false }); s.spin(); s.play(); const p = s.players[0], u = s.unitOf(p), k = u.cur; s.rosco(p, { i: k, text: u.qs[k].answer.split('/')[0] }); const V = s.view(p.id).ros; A.deepEqual([V.units[0].st[k], V.last.sent, 'answer' in V.last], [3, true, false]); s.endPlay(); A.equal(s.phase, 'saved'); s.destroy();
+  const m = party('mix', 4, { late: true, rounds: 9 }); let n = 0; while (m.phase !== 'final' && n++ < 400) { m.players.forEach(x => m.view(x.id)); m.view(null, true); m.phase === 'closing' ? m.next() : m.skip(); } A.equal(m.phase, 'final'); A.equal(m.round, 9); m.destroy();
 });
