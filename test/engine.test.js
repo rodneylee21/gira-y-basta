@@ -216,3 +216,10 @@ t('modo familia: privado, con clave, sale seguido y no se repite entre Trivia y 
   p.questions.forEach(x => r.used.qs.add(x.id)); r.setFam([p]); A.ok(p.questions.every(x => !r.used.qs.has(x.id))); h.handle(a, { t: 'family', off: 1, name: 'otro' }); A.equal(r.fam.length, 1); h.handle(a, { t: 'family', off: 1, name: 'Los Pérez' }); A.equal(r.getContent(), base);
   for (let i = 0; i < 25; i++) h.handle(a, { t: 'family', key: 'mal' + i }); h.handle(a, { t: 'family', key: 'piñata' }); A.equal(r.fam.length, 0); r.destroy();
 });
+t('mensajes rápidos: seis distintos, cambian, los del grupo salen y no se acepta texto inventado', () => {
+  const { cleanPack } = require('../public/engine.js'), ours = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete'], pk = cleanPack({ name: 'G', key: 'clave', says: [...ours, 'Uno', ''] }, 1); A.deepEqual(pk.says, ours);
+  const base = cleanContent(DEFAULT_CONTENT), h = new Hub(() => base, { packs: [pk] }), m = [], c = { send: o => m.push(o) }; h.handle(c, { t: 'create', play: true, name: 'Ana' }); const r = [...h.rooms.values()][0], p = r.players[0], bar = () => [...r.view(p.id, true).says];
+  const a = bar(); A.equal(new Set(a).size, 6); A.deepEqual(bar(), a); A.equal(r.view(null, true).says, undefined); r.go('lobby', 0, null); const b = bar(); A.ok(b.every(x => !a.includes(x)));
+  h.handle(c, { t: 'sticker', text: 'grosería inventada' }); A.ok(!m.some(x => x.t === 'sticker')); h.handle(c, { t: 'sticker', text: b[2] }); A.equal(m.find(x => x.t === 'sticker').text, b[2]); const d = m.find(x => x.t === 'says').l; A.ok(!d.includes(b[2])); A.equal(new Set(d).size, 6);
+  h.handle(c, { t: 'family', key: 'clave' }); for (let i = 0; i < 60; i++) { r.go('lobby', 0, null); const l = bar(); A.equal(new Set(l).size, 6); A.ok(l.every(Boolean)); A.ok(l.filter(x => ours.includes(x)).length >= 2); } r.destroy();
+});

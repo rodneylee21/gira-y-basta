@@ -85,20 +85,29 @@
     const name = clean(p?.name, 22), key = norm(p?.key); if (!name || key.length < 4) return null;
     const c = {}; for (const k of FAM) c[k] = (Array.isArray(p[k]) ? p[k] : []).map((x, i) => ({ ...x, id: `fam${n}-${k[0]}${k[1]}${i + 1}` }));
     const full = cleanContent(c), out = { name, key }; for (const k of FAM) out[k] = full[k];
-    out.questions = [...out.questions, ...out.traps.map(x => ({ ...x, theme: name }))]; return out; // las de "El último en pie" también salen en Trivia
+    out.says = [...new Set((Array.isArray(p.says) ? p.says : []).map(x => clean(x, 22)).filter(Boolean))].slice(0, 100); out.questions = [...out.questions, ...out.traps.map(x => ({ ...x, theme: name }))]; return out; // las de "El último en pie" también salen en Trivia
   }
+
+  // Mensajes rápidos que salen como burbujas. A cada jugador le tocan seis distintos y van cambiando.
+  const SAYS = 'Jajaja|¡Eso!|¡Uy!|¡Trampa!|¡Dale!|GG|¡Achachay!|¡Arrarray!|¡Atatay!|¡Ayayay!|¡Chuta!|¡De ley!|Simón|Nanai|¡Habla serio!|Fresco nomás|Bacán|¡Qué fue, ve!|Ya fue|¡No sea malito!|Ni a bala|Puro cuento|¡Qué lámpara!|¡Ñeque!|¡Pilas!|Ya mismo|¡Qué palo!|¡Salado!|A llorar al río|¡Robo!|¡Que revisen el VAR!|¡Otra, otra!|¡Pésimo!|¡La plena!|¡Qué bestia!|Chuchaqui estás|¡Qué chistoso!|¡Copión!|¡Achará!|¡Muévete, guambra!|¡Suerte de novato!|Ahora sí me pico|¡Vamos, carajo!|Bien hecho por sapo|¡Qué sapada!|¡Toma, toma!|Me quiero ir|¡Mamáaa!|¡Qué chimba!|Vas a ver|¡Yapa, yapa!|Confirme|¡Qué nervios!|¡Ay, bendito!'.split('|');
 
   class Room {
     constructor(code, getContent, onChange) {
       Object.assign(this, { code, fam: [], getContent: () => this.withFam(getContent()), onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
         cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), traps: new Set(), phrases: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
     }
+    // Saca un mensaje que no esté ya en la barra; las del grupo ocupan la mitad de los puestos (i par).
+    nextSay(p, i, now) {
+      const ours = this.fam.flatMap(x => x.says), k = ours.length && i % 2 === 0 ? 'ours' : 'all', D = p.decks ||= {}; if (!D[k]?.length) D[k] = shuffle([...new Set(k === 'ours' ? ours : SAYS)]);
+      const j = D[k].findIndex(x => !now.includes(x)); return j < 0 ? SAYS.find(x => !now.includes(x)) : D[k].splice(j, 1)[0];
+    }
+    bar(p) { if (p.bar?.gen !== this.gen) { const l = []; for (let i = 0; i < 6; i++) l.push(this.nextSay(p, i, l.concat(p.bar?.l || []))); p.bar = { gen: this.gen, l }; } return p.bar.l; }
     withFam(c) {
       if (!this.fam.length) return c; if (this.mix?.base === c) return this.mix.c;
       const m = { ...c }; for (const k of FAM) m[k] = [...c[k], ...this.fam.flatMap(p => p[k])]; this.mix = { base: c, c: m }; return m;
     }
     setFam(packs) {
-      this.fam = packs; this.mix = null;
+      this.fam = packs; this.mix = null; this.players.forEach(p => { p.bar = p.decks = null; });
       for (const k of FAM) { const u = this.used[BAG[k] || k], ids = packs.flatMap(p => p[k]).map(x => x.id); if (ids.every(i => u.has(i))) ids.forEach(i => u.delete(i)); } // si ya salieron todas, vuelven a empezar
       this.change();
     }
@@ -644,6 +653,7 @@
       const v = { t: 'state', code: this.code, phase: ph, gen: this.gen, round: this.round, rounds: this.rounds(), cfg: this.cfg, fam: this.fam.map(p => p.name), mode: active ? this.mode : null, host, me: pid || null,
         left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0, total: this.total || 0,
         players: this.players.map(p => ({ id: p.id, name: p.name, av: p.av, team: p.team, score: p.score, gain: p.gain, on: p.on, bot: p.bot, done: active && this.isDone(p), fill: active && this.mode === 'classic' ? this.filled(p) : 0 })) };
+      const mine_ = pid && this.P(pid); if (mine_) v.says = this.bar(mine_);
       if (ph === 'lobby') v.photos = { n: this.photos.length, mine: this.photos.filter(x => pid && x.by === pid).map(x => ({ id: x.id, word: x.word })) };
       v.pend = this.pend.length; if (REVIEWS.includes(ph)) v.oks = { me: this.oks.has(pid), n: this.oks.size, of: this.live().filter(p => !p.bot).length };
       if (this.grading) v.grade = { i: this.gi + 1, n: this.pend.length };
@@ -743,7 +753,8 @@
         case 'rosco': if (me) r.rosco(me, m); return;
         case 'vote': return void r.vote(me, m.pid);
         case 'team': if (me && r.phase === 'lobby' && r.cfg.teams) { me.team = (me.team + 1) % r.cfg.teams; r.change(); } return;
-        case 'sticker': { const n = Date.now(); if (!me || n - (c.st || 0) < 700 || !(m.i >= 0 && m.i < 6)) return; c.st = n; r.conns.forEach(x => x.send({ t: 'sticker', pid: me.id, i: m.i | 0 })); return; }
+        case 'sticker': { const n = Date.now(); if (!me || n - (c.st || 0) < 700 || typeof m.text !== 'string') return; const l = r.bar(me), i = l.indexOf(m.text); if (i < 0) return;
+          c.st = n; r.conns.forEach(x => x.send({ t: 'sticker', pid: me.id, text: l[i] })); l[i] = r.nextSay(me, i, l); return c.send({ t: 'says', l }); }
       }
       if (!c.host) return;
       switch (m.t) {

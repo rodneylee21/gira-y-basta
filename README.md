@@ -15,4 +15,6 @@ Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Tri
 
 ## Modo familia
 
+Los mensajes rápidos de un grupo van en `FAMILY_1_SAYS`, separados con `|`.
+
 Las preguntas privadas de un grupo no van en este repositorio. Se guardan en variables de entorno `FAMILY_1`, `FAMILY_2`…, cada una con un JSON: `{"name", "key", "traps", "questions", "phrases", "about", "secrets", "draws"}`. En la sala, el anfitrión las activa con la palabra clave (`key`); varios grupos pueden usar la misma, y `FAMILY_KEY` pone una sola clave para todos.

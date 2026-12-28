@@ -8,7 +8,6 @@ const TEAM = [['Rojo', '#d92846'], ['Azul', '#2456b8'], ['Verde', '#157a43'], ['
 const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'], survey: ['100 personas dicen', 'Adivinen las respuestas más populares. Tres errores y el rival roba'], know: ['¿Cuánto me conoces?', 'Una persona responde sobre sí misma y los demás adivinan'], draw: ['Dibuja y adivina', 'Uno dibuja en su celular, se ve en la TV y los demás adivinan'], spy: ['El impostor', 'Todos saben la palabra secreta menos uno. Descúbranlo. De 3 en adelante'], lie: ['Mentiroso', 'Inventa una mentira creíble y descubre la verdad. De 3 en adelante'], photo: ['Foto misteriosa', 'La foto se aclara poco a poco. ¡Reconócela primero! Pueden subir las suyas'], last: ['El último en pie', 'Preguntas de 6 segundos con opciones parecidas. Si fallas, quedas fuera'], joke: ['Completa la frase', 'Escribe lo más chistoso y voten la mejor. De 3 en adelante'] };
 const LEVEL = ['Mixto', 'Fácil', 'Medio', 'Difícil'], lvl = () => S.cfg.level ? ' · ' + LEVEL[S.cfg.level] : '';
 const JOK = { double: 'Comodín: puntos dobles', flash: 'Comodín: ronda relámpago', steal: 'Comodín: el mejor roba 100 puntos' };
-const STK = ['Jajaja', '¡Eso!', '¡Uy!', 'Trampa', '¡Dale!', 'GG'];
 let S = null, key = '', page = 'home', me = store.get('me') || { name: '', av: Math.floor(Math.random() * 12) }, end = 0, net, screen = 'join', mute = store.get('mute'), joined = false, draftT, lastSec = -1, spinT = [], lastRos = '', seenRound = '';
 
 /* ---------- Sonido y vibración ---------- */
@@ -52,6 +51,7 @@ function onMsg(m) {
   else if (m.t === 'photo') photoIn(m.src);
   else if (m.t === 'photook') { $('#phd')?.close(); toast('¡Foto lista!'); }
   else if (m.t === 'sticker') sticker(m);
+  else if (m.t === 'says') { if (S) S.says = m.l; const e = $('.stk'); if (e) e.outerHTML = stk(); }
 }
 function connect() {
   if (window.DEMO) { App.content = Admin.loadLocal(); const hub = new Engine.Hub(() => App.content, { bots }), c = { send: o => queueMicrotask(() => onMsg(o)) }; return { send: m => hub.handle(c, m) }; }
@@ -86,7 +86,7 @@ const top_ = () => `<div class="top"><div><b>${S.code}</b><span class="grow">${S
 const timer = () => `<div class="time" id="time"><i></i></div>`;
 const okbtn = () => S.me && S.oks ? `<button class="btn sm ${S.oks.me ? '' : 'sky'}" id="okb" data-a="ok" ${S.oks.me ? 'disabled' : ''}>${S.oks.me ? 'Esperando' : 'Listo'} ${S.oks.n}/${S.oks.of}</button>` : '';
 const hostbar = () => S.me && S.oks && !S.host ? `<div class="hostbar"><div style="justify-content:center">${okbtn()}</div></div>` : S.host && !['lobby', 'final', 'closing'].includes(S.phase) ? `<div class="hostbar"><div><button class="btn sm" data-a="end">Terminar juego</button>${okbtn()}<button class="btn sm" data-a="skip">Siguiente</button></div></div>` : '';
-const stk = () => S.me ? `<div class="stk">${STK.map((t, i) => `<button data-a="stk" data-id="${i}">${t}</button>`).join('')}</div>` : '';
+const stk = () => S.me ? `<div class="stk">${(S.says || []).map(t => `<button data-a="stk" data-id="${h(t)}">${h(t)}</button>`).join('')}</div>` : '';
 function lobby() {
   const url = location.origin + '/#' + S.code, seg = (a, v, cur, l) => `<button data-a="${a}" data-id="${v}" aria-pressed="${v === cur}">${l}</button>`;
   return `<div class="wrap"><div class="lob ${S.host ? 'h' : ''}"><div class="card join"><h3>Código de la sala</h3><div class="code">${S.code}</div>${window.DEMO ? '<p>En la versión en línea aquí sale un QR para que entren tus invitados.</p>' : `<img alt="QR para entrar a la sala" src="/qr.svg?u=${encodeURIComponent(url)}"><p style="overflow-wrap:anywhere">${h(location.host)}</p>`}</div>
@@ -389,7 +389,7 @@ function tick() {
 }
 setInterval(tick, 100);
 let tt; const toast = t => { const e = $('#toast'); e.textContent = t; e.className = 'on'; clearTimeout(tt); tt = setTimeout(() => { e.className = ''; }, 2600); };
-function sticker(m) { if (!S || page !== 'room' || location.hash === '#admin') return; const d = document.createElement('div'); d.innerHTML = face(P(m.pid).av) + h(STK[m.i]); d.style.left = 5 + Math.random() * 60 + '%'; $('#stickers').append(d); beep(700 + m.i * 60, .06); setTimeout(() => d.remove(), 2600); }
+function sticker(m) { if (!S || page !== 'room' || location.hash === '#admin') return; const d = document.createElement('div'); d.innerHTML = face(P(m.pid).av) + h(m.text); d.style.left = 3 + Math.random() * (innerWidth < 700 ? 25 : 60) + '%'; $('#stickers').append(d); beep(700 + m.text.length * 20, .06); setTimeout(() => d.remove(), 2600); }
 
 /* ---------- Acciones ---------- */
 const save = () => { me.name = $('#name')?.value.trim() ?? me.name; store.set('me', me); };
@@ -410,7 +410,7 @@ app.addEventListener('click', e => {
     pen() { if (b.dataset.c) pen.c = +b.dataset.c; else pen.w = +b.dataset.w; app.querySelectorAll('[data-a=pen]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c ? +x.dataset.c === pen.c : +x.dataset.w === pen.w)); }, grade() { send('grade', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
     pass() { if (S.ros?.q) { send('rosco', { i: S.ros.q.i, pass: true }); $('#ra').focus(); } },
     start() { send('start'); }, spin() { send('spin'); }, skip() { send('skip', { gen: S.gen }); }, end() { if (sure(b)) send('lobby'); }, lobby() { send('lobby'); },
-    opt() { send('submit', { choice: +id }); beep(600); buzz(30); }, vote() { send('vote', { pid: id }); }, judge() { send('judge', { pid: id }); }, stk() { send('sticker', { i: +id }); }
+    opt() { send('submit', { choice: +id }); beep(600); buzz(30); }, vote() { send('vote', { pid: id }); }, judge() { send('judge', { pid: id }); }, stk() { send('sticker', { text: id }); }
   })[a]?.();
 });
 app.addEventListener('submit', e => {
