@@ -2,6 +2,9 @@
 (function (root) {
   const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw', 'spy', 'lie', 'photo'];
   const PICS = typeof module !== 'undefined' ? require('./pics.js').PICS : root.PICS, OURS = 'Fotos nuestras';
+  // En una foto familiar basta el nombre: "María" vale por "Tía María".
+  const KIN = new Set('el la los las mi mis tu un una don dona senor senora tio tia papa mama papi mami abuelo abuela abuelito abuelita primo prima hermano hermana hijo hija sobrino sobrina suegro suegra cunado cunada padrino madrina bisabuelo bisabuela nieto nieta bebe nino nina perro perra perrito perrita gato gata gatito gatita'.split(' '));
+  const byName = word => word.split('/').flatMap(w => { const n = w.trim().split(/\s+/).find(x => !KIN.has(norm(x))); return n && norm(n).length > 2 ? [w, n] : [w]; }).join('/');
   const JOKERS = ['double', 'flash', 'steal'], REVIEWS = ['review', 'rreview', 'wreview', 'reveal'];
   const SPIN_MS = 4800;
   const rnd = n => Math.floor(Math.random() * n);
@@ -126,6 +129,7 @@
       if (!this.live().length) return 'Falta al menos un jugador';
       const need = m => ({ know: 2, draw: 2, spy: 3, lie: 3, photo: 2 })[m] || 1, few = need(this.cfg.mode); if (this.live().length < few) return `Este juego necesita al menos ${few} jugadores`;
       if (this.cfg.mode === 'photo' && this.cfg.pics === 1 && !this.photos.length) return 'Suban al menos una foto o elijan las del juego';
+      if (this.onlyOurs()) this.photos.forEach(x => this.used.pics.delete(x.id));
       this.stars = {}; this.order = this.cfg.mode === 'mix' ? shuffle(av.filter(m => this.live().length >= need(m))) : av.filter(m => m === this.cfg.mode);
       if (!this.order.length) return 'Falta contenido para este juego. Agrégalo en Administrar';
       this.sheet = null; this.pend = []; this.grading = false; this.players = this.players.filter(p => p.on);
@@ -145,10 +149,13 @@
       if (!left.length) { items.forEach(x => set.delete(key(x))); left = items; }
       const x = pick(left); set.add(key(x)); return x;
     }
+    // Con solo fotos de la sala hay, como mucho, una ronda por foto.
+    onlyOurs() { return this.cfg.mode === 'photo' && this.cfg.pics === 1; }
+    rounds() { return this.onlyOurs() ? Math.min(this.cfg.rounds, (this.phase === 'lobby' ? 0 : this.round) + this.photos.filter(x => !this.used.pics.has(x.id)).length) : this.cfg.rounds; }
     nextRound() {
       if (!this.live().length) { this.paused = true; return this.go('scores', 0, this.nextRound); } // nadie conectado: espera a que alguien vuelva
       this.paused = false;
-      if (this.round >= this.cfg.rounds) return this.pend.length ? this.startGrading() : this.go('final', 0, null);
+      if (this.round >= this.rounds()) return this.pend.length ? this.startGrading() : this.go('final', 0, null);
       const c = this.getContent(); this.s = c.settings; this.round++;
       const av = this.available(), ok = this.order.filter(m => av.includes(m));
       if (!ok.length) return this.pend.length ? this.startGrading() : this.go('final', 0, null);
@@ -168,7 +175,8 @@
       } else if (this.mode === 'photo') {
         const ours = this.cfg.pics ? this.photos.filter(x => !this.used.pics.has(x.id)) : [], pool = this.leveled(PICS), own = ours.length && (this.cfg.pics === 1 || Math.random() < .6);
         const q = this.fresh(this.used.pics, own ? ours : pool, x => x.id), theme = own ? OURS : q.theme; this.fo = { src: q.src, word: q.word, theme, by: q.by || null, solved: [], tries: [] };
-        this.wheels = [wheel([...new Set([...pool.map(x => x.theme), ...(ours.length ? [OURS] : [])])], theme)];
+        if (own) { this.wheels = []; return this.go('fintro', 4000, this.play); } // sin ruleta: nadie sabe qué subieron los demás
+        this.wheels = [wheel([...new Set(pool.map(x => x.theme))], theme)];
       } else if (this.mode === 'lie') {
         const pool = this.leveled(c.lies), q = this.fresh(this.used.lies, pool, x => x.id);
         this.li = { theme: q.theme, text: q.text, answer: q.answer, fakes: shuffle(q.fakes), lies: {}, votes: {}, opts: [], steps: [], k: -1 };
@@ -210,7 +218,7 @@
     seers() { return this.live().filter(p => p.id !== this.fo.by); }
     spot(p, text) {
       const F = this.fo; text = clean(text, 60); if (!text || this.phase !== 'fguess' || !this.seers().includes(p) || F.solved.some(x => x.id === p.id)) return;
-      if (findAnswer(text, [{ t: F.word }]) < 0) { F.tries = [...F.tries, { name: p.name, text }].slice(-4); this.change(); return `“${text}” no es`; }
+      if (findAnswer(text, [{ t: F.theme === OURS ? byName(F.word) : F.word }]) < 0) { F.tries = [...F.tries, { name: p.name, text }].slice(-4); this.change(); return `“${text}” no es`; }
       F.solved.push({ id: p.id, left: Math.max(0, this.deadline - Date.now()) / this.total }); this.change(); this.checkDone();
     }
     endPhoto() {
@@ -543,7 +551,7 @@
 
     view(pid, host) {
       const me = this.P(pid), ph = this.phase, showQ = ['play', 'reveal', 'scores'].includes(ph) && this.q, active = !['lobby', 'final'].includes(ph);
-      const v = { t: 'state', code: this.code, phase: ph, gen: this.gen, round: this.round, rounds: this.cfg.rounds, cfg: this.cfg, mode: active ? this.mode : null, host, me: pid || null,
+      const v = { t: 'state', code: this.code, phase: ph, gen: this.gen, round: this.round, rounds: this.rounds(), cfg: this.cfg, mode: active ? this.mode : null, host, me: pid || null,
         left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0, total: this.total || 0,
         players: this.players.map(p => ({ id: p.id, name: p.name, av: p.av, team: p.team, score: p.score, gain: p.gain, on: p.on, bot: p.bot, done: active && this.isDone(p), fill: active && this.mode === 'classic' ? this.filled(p) : 0 })) };
       if (ph === 'lobby') v.photos = { n: this.photos.length, mine: this.photos.filter(x => pid && x.by === pid).map(x => ({ id: x.id, word: x.word })) };
