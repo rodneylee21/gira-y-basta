@@ -78,10 +78,29 @@
       ptsSpeed: num('ptsSpeed', 100, 0, 1000), jokers: s.jokers !== false } };
   }
 
+  /* Modo familia: preguntas privadas de un grupo. No están en el código: el servidor las lee de su configuración
+     y solo entran a la sala cuando quien la dirige escribe la palabra clave. */
+  const FAM = ['questions', 'about', 'draws', 'secrets', 'traps', 'phrases'], BAG = { questions: 'qs' }, isFam = id => /^fam/.test(id);
+  function cleanPack(p, n) {
+    const name = clean(p?.name, 22), key = norm(p?.key); if (!name || key.length < 4) return null;
+    const c = {}; for (const k of FAM) c[k] = (Array.isArray(p[k]) ? p[k] : []).map((x, i) => ({ ...x, id: `fam${n}-${k[0]}${k[1]}${i + 1}` }));
+    const full = cleanContent(c), out = { name, key }; for (const k of FAM) out[k] = full[k];
+    out.questions = [...out.questions, ...out.traps.map(x => ({ ...x, theme: name }))]; return out; // las de "El último en pie" también salen en Trivia
+  }
+
   class Room {
     constructor(code, getContent, onChange) {
-      Object.assign(this, { code, getContent, onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
+      Object.assign(this, { code, fam: [], getContent: () => this.withFam(getContent()), onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
         cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), traps: new Set(), phrases: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
+    }
+    withFam(c) {
+      if (!this.fam.length) return c; if (this.mix?.base === c) return this.mix.c;
+      const m = { ...c }; for (const k of FAM) m[k] = [...c[k], ...this.fam.flatMap(p => p[k])]; this.mix = { base: c, c: m }; return m;
+    }
+    setFam(packs) {
+      this.fam = packs; this.mix = null;
+      for (const k of FAM) { const u = this.used[BAG[k] || k], ids = packs.flatMap(p => p[k]).map(x => x.id); if (ids.every(i => u.has(i))) ids.forEach(i => u.delete(i)); } // si ya salieron todas, vuelven a empezar
+      this.change();
     }
     // La pantalla que crea la sala recuerda qué salió otros días, para que no se repita.
     remember(u) { for (const k of SEEN) if (typeof u?.[k] === 'string') u[k].slice(0, 9000).split(' ').forEach(x => { if (/^[\w-]{1,24}$/.test(x)) this.used[k].add(x); }); }
@@ -153,7 +172,7 @@
     // Lo del nivel elegido; si no llega a `min`, se completa con el nivel más cercano.
     leveled(items, min = 1) {
       const L = this.cfg.level; if (!L) return items;
-      for (let d = 0; d < 3; d++) { const l = items.filter(x => Math.abs(x.lv - L) <= d); if (l.length >= min) return l; } return items;
+      for (let d = 0; d < 3; d++) { const l = items.filter(x => isFam(x.id) || Math.abs(x.lv - L) <= d); if (l.length >= min) return l; } return items;
     }
     classicSheet(c) {
       const L = this.cfg.level, all = c.categories.filter(x => x.classic), n = this.s.classicCount;
@@ -162,7 +181,8 @@
     fresh(set, items, key = x => x) {
       let left = items.filter(x => !set.has(key(x)));
       if (!left.length) { items.forEach(x => set.delete(key(x))); left = items; }
-      const x = pick(left); set.add(key(x)); return x;
+      const ours = left.filter(x => isFam(key(x))); if (ours.length && Math.random() < .6) left = ours; // las del grupo salen más seguido
+      const x = pick(left), k = key(x); set.add(k); if (isFam(k) && (set === this.used.qs || set === this.used.traps)) { this.used.qs.add(k); this.used.traps.add(k); } return x;
     }
     // Con solo fotos de la sala hay, como mucho, una ronda por foto.
     onlyOurs() { return this.cfg.mode === 'photo' && this.cfg.pics === 1; }
@@ -185,7 +205,7 @@
       if (this.mode === 'trivia') {
         const pool = this.leveled(c.questions), themes = [...new Set(pool.map(q => q.theme))];
         if (pool.every(q => this.used.qs.has(q.id))) pool.forEach(q => this.used.qs.delete(q.id));
-        const theme = pick([...new Set(pool.filter(q => !this.used.qs.has(q.id)).map(q => q.theme))]);
+        const left = pool.filter(q => !this.used.qs.has(q.id)), ours = left.filter(q => isFam(q.id)), theme = pick([...new Set((ours.length && Math.random() < .6 ? ours : left).map(q => q.theme))]);
         const q = this.fresh(this.used.qs, pool.filter(x => x.theme === theme), x => x.id), opts = shuffle(q.options);
         this.q = { theme, lv: q.lv, text: q.text, options: opts, correct: opts.indexOf(q.options[0]) };
         this.wheels = [wheel(themes, theme)];
@@ -277,7 +297,7 @@
     askLast() {
       const G = this.la, c = this.getContent(), want = this.cfg.level || Math.min(3, 1 + Math.floor(G.k / 2)); G.k++; // si no se eligió nivel, sube cada dos preguntas
       if (G.k > 1 && Math.random() < .18) G.q = sum_(want);
-      else { let pool = c.traps.filter(x => x.lv === want); if (!pool.length) pool = c.traps; const q = this.fresh(this.used.traps, pool, x => x.id), o = shuffle(q.options); G.q = { text: q.text, options: o, correct: o.indexOf(q.options[0]) }; }
+      else { let pool = c.traps.filter(x => x.lv === want || isFam(x.id)); if (!pool.length) pool = c.traps; const q = this.fresh(this.used.traps, pool, x => x.id), o = shuffle(q.options); G.q = { text: q.text, options: o, correct: o.indexOf(q.options[0]) }; }
       Object.assign(G, { picks: {}, lost: [], all: false, slow: false }); this.go('tread', 2200, () => this.go('tplay', this.s.lastTime * 1000 + LAG, this.closeLast));
     }
     dash(p, i) { const G = this.la; if (this.phase !== 'tplay' || p.id in G.picks || !Number.isInteger(i) || !G.q.options[i]) return; G.picks[p.id] = i; this.change(); this.checkDone(); }
@@ -621,7 +641,7 @@
 
     view(pid, host) {
       const me = this.P(pid), ph = this.phase, showQ = ['play', 'reveal', 'scores'].includes(ph) && this.q, active = !['lobby', 'final'].includes(ph);
-      const v = { t: 'state', code: this.code, phase: ph, gen: this.gen, round: this.round, rounds: this.rounds(), cfg: this.cfg, mode: active ? this.mode : null, host, me: pid || null,
+      const v = { t: 'state', code: this.code, phase: ph, gen: this.gen, round: this.round, rounds: this.rounds(), cfg: this.cfg, fam: this.fam.map(p => p.name), mode: active ? this.mode : null, host, me: pid || null,
         left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0, total: this.total || 0,
         players: this.players.map(p => ({ id: p.id, name: p.name, av: p.av, team: p.team, score: p.score, gain: p.gain, on: p.on, bot: p.bot, done: active && this.isDone(p), fill: active && this.mode === 'classic' ? this.filled(p) : 0 })) };
       if (ph === 'lobby') v.photos = { n: this.photos.length, mine: this.photos.filter(x => pid && x.by === pid).map(x => ({ id: x.id, word: x.word })) };
@@ -653,7 +673,7 @@
 
   // Une conexiones y salas. Una conexión es { send(obj) }.
   class Hub {
-    constructor(getContent, { bots } = {}) { this.rooms = new Map(); this.getContent = getContent; this.bots = bots; }
+    constructor(getContent, { bots, packs = [] } = {}) { this.packs = packs; this.tries = []; this.rooms = new Map(); this.getContent = getContent; this.bots = bots; }
     push(room) {
       if (room.queued) return; room.queued = true;
       setTimeout(() => { room.queued = false; if (room.dead) return; room.conns.forEach(c => c.send(room.view(c.pid, c.host))); this.bots?.(room); }, 25);
@@ -728,6 +748,11 @@
       if (!c.host) return;
       switch (m.t) {
         case 'config': return r.configure(m);
+        case 'family': {
+          if (r.phase !== 'lobby') return; if (m.off) return r.setFam([]);
+          const now = Date.now(); this.tries = this.tries.filter(t => now - t < 60e3); if (this.tries.length >= 20) return err('Demasiados intentos. Espera un minuto');
+          const k = norm(String(m.key || '').slice(0, 60)), p = this.packs.filter(x => x.key === k); if (!p.length) { this.tries.push(now); return err('Esa palabra clave no es'); } return r.setFam(p);
+        }
         case 'start': { const e = r.start(); return e ? err(e) : undefined; }
         case 'skip': if (m.gen === r.gen) r.skip(); return;
         case 'rjudge': return r.roscoJudge(m.u, m.i);
@@ -739,6 +764,6 @@
       }
     }
   }
-  const api = { Room, Hub, cleanContent, fits, norm, letterOf, matches, findAnswer, uid, SPIN_MS };
+  const api = { Room, Hub, cleanContent, cleanPack, fits, norm, letterOf, matches, findAnswer, uid, SPIN_MS };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);

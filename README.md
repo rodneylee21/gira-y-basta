@@ -12,3 +12,7 @@ Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Tri
 - Las salas viven en memoria: si el servidor se reinicia, las partidas en curso se pierden. Usa una sola instancia.
 
 `public/engine.js` contiene las reglas y corre igual en el servidor y en el navegador. Con `window.DEMO = true` la página funciona sin servidor, con jugadores simulados.
+
+## Modo familia
+
+Las preguntas privadas de un grupo no van en este repositorio. Se guardan en variables de entorno `FAMILY_1`, `FAMILY_2`…, cada una con un JSON: `{"name", "key", "traps", "questions", "phrases", "about", "secrets", "draws"}`. En la sala, el anfitrión las activa con la palabra clave (`key`); varios grupos pueden usar la misma.
