@@ -5,7 +5,7 @@ const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('gyb-' + k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('gyb-' + k) : localStorage.setItem('gyb-' + k, JSON.stringify(v)); } catch {} } };
 const COL = ['#d92846', '#0a7186', '#6b2fa0', '#c25400', '#157a43', '#b01e78', '#2456b8', '#8a5a00'];
 const TEAM = [['Rojo', '#d92846'], ['Azul', '#2456b8'], ['Verde', '#157a43'], ['Morado', '#6b2fa0']];
-const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'], survey: ['100 personas dicen', 'Adivinen las respuestas más populares. Tres errores y el rival roba'], know: ['¿Cuánto me conoces?', 'Una persona responde sobre sí misma y los demás adivinan'], draw: ['Dibuja y adivina', 'Uno dibuja en su celular, se ve en la TV y los demás adivinan'], spy: ['El impostor', 'Todos saben la palabra secreta menos uno. Descúbranlo. De 3 en adelante'], lie: ['Mentiroso', 'Inventa una mentira creíble y descubre la verdad. De 3 en adelante'] };
+const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['Basta clásico', 'Una letra y todas las categorías. Grita ¡Basta!'], quick: ['Basta ruleta', 'Una letra y una categoría. Rondas rápidas'], trivia: ['Trivia ruleta', 'La ruleta elige el tema. Cuatro opciones'], rosco: ['Rosco de letras', 'Una pista por letra. Cada equipo responde todas las que pueda'], rain: ['Lluvia de palabras', 'Una categoría y una letra. Apunten todas las palabras que puedan'], survey: ['100 personas dicen', 'Adivinen las respuestas más populares. Tres errores y el rival roba'], know: ['¿Cuánto me conoces?', 'Una persona responde sobre sí misma y los demás adivinan'], draw: ['Dibuja y adivina', 'Uno dibuja en su celular, se ve en la TV y los demás adivinan'], spy: ['El impostor', 'Todos saben la palabra secreta menos uno. Descúbranlo. De 3 en adelante'], lie: ['Mentiroso', 'Inventa una mentira creíble y descubre la verdad. De 3 en adelante'], photo: ['Foto misteriosa', 'La foto se aclara poco a poco. ¡Reconócela primero! Pueden subir las suyas'] };
 const LEVEL = ['Mixto', 'Fácil', 'Medio', 'Difícil'], lvl = () => S.cfg.level ? ' · ' + LEVEL[S.cfg.level] : '';
 const JOK = { double: 'Comodín: puntos dobles', flash: 'Comodín: ronda relámpago', steal: 'Comodín: el mejor roba 100 puntos' };
 const STK = ['Jajaja', '¡Eso!', '¡Uy!', 'Trampa', '¡Dale!', 'GG'];
@@ -45,6 +45,8 @@ function onMsg(m) {
   else if (m.t === 'error') toast(m.text);
   else if (m.t === 'nope') { const e = $('#rs'); if (e) { e.classList.add('nope'); e.textContent = m.text; beep(220, .12); } }
   else if (m.t === 'ink') inkIn(m);
+  else if (m.t === 'photo') photoIn(m.src);
+  else if (m.t === 'photook') { $('#phd')?.close(); toast('¡Foto lista!'); }
   else if (m.t === 'sticker') sticker(m);
 }
 function connect() {
@@ -87,15 +89,16 @@ function lobby() {
   <div style="display:grid;gap:16px">${S.host ? `<div class="card" style="display:grid;gap:14px"><h3>¿A qué jugamos?</h3><div class="modes">${Object.entries(MODES).map(([k, [n, d]]) => `<button data-a="mode" data-id="${k}" aria-pressed="${S.cfg.mode === k}"><b>${n}</b>${d}</button>`).join('')}</div>
     <div><label>Dificultad</label><div class="seg">${[1, 2, 3, 0].map(n => seg('level', n, S.cfg.level, LEVEL[n])).join('')}</div></div>
     <div class="g2"><div><label>Rondas</label><div class="seg">${[3, 6, 9, 12].map(n => seg('rounds', n, S.cfg.rounds, n)).join('')}</div></div><div><label>Equipos</label><div class="seg">${[[0, 'No'], [2, 2], [3, 3], [4, 4]].map(([n, l]) => seg('teams', n, S.cfg.teams, l)).join('')}</div></div></div>${S.cfg.teams && ['rosco', 'rain', 'mix'].includes(S.cfg.mode) ? `<div><label>${S.cfg.mode === 'mix' ? 'Rosco y Lluvia de palabras' : '¿Cómo juegan los equipos?'}</label><div class="seg">${seg('turns', 1, +S.cfg.turns, 'Por turnos')}${seg('turns', 0, +S.cfg.turns, 'Todos a la vez')}</div></div>` : ''}
-    ${['spy', 'draw', 'survey', 'rain', 'lie'].includes(S.cfg.mode) ? '' : `<div><label>¿Cuándo se ven las respuestas?</label><div class="seg">${seg('late', 1, +S.cfg.late, 'Todas al final')}${seg('late', 0, +S.cfg.late, 'En cada ronda')}</div></div>`}
+    ${['photo', 'mix'].includes(S.cfg.mode) ? `<div><label>${S.cfg.mode === 'mix' ? 'Foto misteriosa' : '¿Qué fotos usamos?'}</label><div class="seg">${seg('pics', 0, S.cfg.pics, 'Del juego')}${seg('pics', 1, S.cfg.pics, 'Nuestras')}${seg('pics', 2, S.cfg.pics, 'Mezcladas')}</div></div>` : ''}
+    ${['spy', 'draw', 'survey', 'rain', 'lie', 'photo'].includes(S.cfg.mode) ? '' : `<div><label>¿Cuándo se ven las respuestas?</label><div class="seg">${seg('late', 1, +S.cfg.late, 'Todas al final')}${seg('late', 0, +S.cfg.late, 'En cada ronda')}</div></div>`}
     <button class="btn go" data-a="start" ${S.players.length ? '' : 'disabled'}>¡Empezar!</button><button class="link" data-a="bot">Agregar jugador de prueba</button></div>` : `<div class="mid" style="display:grid;gap:8px;text-align:center"><h2 class="wait">¡Ya estás dentro!</h2><p>Jugaremos ${MODES[S.cfg.mode][0]}, nivel ${LEVEL[S.cfg.level].toLowerCase()}, ${S.cfg.rounds} rondas. El anfitrión empieza la partida.</p></div>`}
-  <div style="display:grid;gap:10px"><h3 style="text-align:center">${S.players.length === 1 ? '1 jugador' : S.players.length + ' jugadores'}</h3><div class="players">${S.players.map(p => chip(p, S.host && p.id !== S.me ? `<button data-a="kick" data-id="${p.id}" aria-label="Quitar a ${h(p.name)}">Quitar</button>` : p.id === S.me && S.cfg.teams ? '<button data-a="team">Cambiar equipo</button>' : '')).join('') || '<p>Esperando a los primeros jugadores…</p>'}</div></div></div></div>${stk()}</div>`;
+  ${album()}<div style="display:grid;gap:10px"><h3 style="text-align:center">${S.players.length === 1 ? '1 jugador' : S.players.length + ' jugadores'}</h3><div class="players">${S.players.map(p => chip(p, S.host && p.id !== S.me ? `<button data-a="kick" data-id="${p.id}" aria-label="Quitar a ${h(p.name)}">Quitar</button>` : p.id === S.me && S.cfg.teams ? '<button data-a="team">Cambiar equipo</button>' : '')).join('') || '<p>Esperando a los primeros jugadores…</p>'}</div></div></div></div>${stk()}</div>`;
 }
 function ready() {
   const mine = S.turn === S.me, p = P(S.turn), R = S.rain, tm = R?.turns ? `<div class="banner" style="background:${TEAM[R.units[R.k].id][1]};font-size:24px">Equipo ${TEAM[R.units[R.k].id][0]}${R.cat ? ': ' + h(R.cat) : ''}</div>` : '';
   return `<div class="wrap mid"><h2>${MODES[S.mode][0]}${lvl()}</h2>${tm}${wheel(S.wheels)}${mine ? '<button class="btn go wide narrow wait" data-a="spin">¡Girar la ruleta!</button>' : `<div class="row" style="justify-content:center">${face(p.av)}<h3>Le toca girar a ${h(p.name)}</h3></div>${S.host ? '<button class="btn sm" data-a="spin">Girar por ' + h(p.name) + '</button>' : ''}`}</div>`;
 }
-const result = () => S.li ? h(S.li.theme) : S.sp ? `Tema: ${h(S.sp.cat)}` : S.star ? `¡Le toca a ${h(S.star.name)}!` : S.dr ? `¡Dibuja ${h(S.dr.name)}!` : S.mode === 'trivia' ? h(S.theme) : S.mode === 'rosco' ? `¡Empezamos por la ${S.letter}!` : S.mode === 'rain' ? `${h(S.rain.cat)} con ${S.letter}` : S.mode === 'quick' ? `${h(S.cats[0].name)} con ${S.letter}` : `¡Con la ${S.letter}!`;
+const result = () => S.fo ? h(S.fo.theme) : S.li ? h(S.li.theme) : S.sp ? `Tema: ${h(S.sp.cat)}` : S.star ? `¡Le toca a ${h(S.star.name)}!` : S.dr ? `¡Dibuja ${h(S.dr.name)}!` : S.mode === 'trivia' ? h(S.theme) : S.mode === 'rosco' ? `¡Empezamos por la ${S.letter}!` : S.mode === 'rain' ? `${h(S.rain.cat)} con ${S.letter}` : S.mode === 'quick' ? `${h(S.cats[0].name)} con ${S.letter}` : `¡Con la ${S.letter}!`;
 const spin = () => `<div class="wrap mid"><h2>${MODES[S.mode][0]}${lvl()}</h2>${wheel(S.wheels)}<div style="min-height:110px;display:grid;gap:8px;justify-items:center"><h2 class="pop late">${result()}</h2>${S.joker ? `<div class="banner pop late">${JOK[S.joker]}</div>` : ''}</div></div>`;
 function words() {
   const p = S.me, quick = S.mode === 'quick', jk = S.joker ? `<b>${JOK[S.joker]}</b>` : '';
@@ -133,6 +136,45 @@ function rainPatch() {
 const tally = () => { const U = S.rain.units.map((u, k) => ({ u, k })).sort((a, b) => b.u.sum - a.u.sum); return `${timer()}<div class="wrap mid"><h2>¡Palabras guardadas!</h2><div class="rank">${U.map(({ u, k }) => `<div class="rk" style="background:${unit(k).c};color:#fff">${h(unit(k).name)}<span class="s">${u.sum}</span><small>+${u.n} en esta ronda</small></div>`).join('')}</div><p>Se califican al terminar todas las rondas.</p>${stk()}</div>`; };
 const wreview = () => { const R = S.rain, can = k => !!S.me && R.mine >= 0 && R.mine !== k, pts = R.pts * (R.g.double ? 2 : 1), U = R.units.map((u, k) => ({ u, k })).sort((a, b) => can(b.k) - can(a.k));
   return `${timer()}<div class="wrap"><div style="text-align:center"><h2>${S.me ? 'Califica al rival' : 'Los rivales califican'}</h2><p><b>${h(R.cat)}</b>${R.g.n > 1 ? ` · lista ${R.g.i + 1} de ${R.g.n}` : ''}${R.g.double ? ' · puntos dobles' : ''}</p><p>${S.me ? 'Toca las palabras del rival que no valgan. Toca otra vez para aceptarlas.' : 'Cada equipo revisa en su celular las palabras del otro.'}</p></div><div class="g2">${U.map(({ u, k }) => { const ok = u.words.filter(w => !w.bad).length; return `<section class="card" style="border-top:12px solid ${unit(k).c}"><div class="row between"><h3>${h(unit(k).name)} con ${u.letter}</h3><span class="big" style="font-size:26px">${ok} · ${ok * pts}</span></div>${k === R.mine && S.me ? `<p>${S.cfg.teams ? 'Tu equipo' : 'Tus palabras'}: las califica el rival.</p>` : ''}<div class="bag" style="margin-top:12px">${bag(k, can(k)).join('') || '<p>Ninguna palabra esta vez.</p>'}</div></section>`; }).join('')}</div>${stk()}</div>`; };
+
+/* ---------- Foto misteriosa ---------- */
+const album = () => { if (!['photo', 'mix'].includes(S.cfg.mode) || !S.cfg.pics) return ''; const A = S.photos, n = A.n === 1 ? '1 foto' : A.n + ' fotos';
+  return `<div class="card" style="display:grid;gap:10px"><h3>Fotos de ustedes · ${n}</h3><p>${S.me ? 'Sube fotos de la familia, amigos, mascotas o viajes para que las adivinen. Se borran al cerrar la sala.' : 'Cada quien puede subir fotos desde su celular. Se borran al cerrar la sala.'}</p>${S.me ? A.mine.map(x => `<div class="row between"><b style="overflow-wrap:anywhere;flex:1">${h(x.word)}</b><button class="btn sm" data-a="drop" data-id="${x.id}">Quitar</button></div>`).join('') + (A.mine.length < 5 ? '<button class="btn sky" data-a="pickfoto">Agregar foto de mi galería</button>' : '<p>Ya subiste 5 fotos.</p>') : ''}</div>`; };
+const picker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true }); picker.setAttribute('aria-label', 'Elegir foto'); document.body.append(picker); // fuera de #app: la sala se redibuja mientras se elige
+picker.addEventListener('change', () => {
+  const f = picker.files[0]; picker.value = ''; if (!f) return; const url = URL.createObjectURL(f), im = new Image();
+  im.onerror = () => { URL.revokeObjectURL(url); toast('No se pudo abrir esa foto'); };
+  im.onload = () => {
+    let src, max = 640; const c = document.createElement('canvas');
+    for (const q of [.8, .65, .5, .4]) { const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); src = c.toDataURL('image/jpeg', q); if (src.length < 140000) break; max -= 80; }
+    URL.revokeObjectURL(url); $('#phd')?.remove(); const d = document.createElement('dialog'); d.id = 'phd'; d.innerHTML = `<form style="display:grid;gap:12px"><img alt="Tu foto" src="${src}"><label>¿Qué o quién sale?<input id="phw" maxlength="60" required autocomplete="off" placeholder="La abuela Rosa"></label><p>Si aceptas varias formas, sepáralas con /, por ejemplo: Abuela Rosa/Abuelita.</p><button class="btn go">Guardar foto</button><button type="button" class="link">Cancelar</button></form>`;
+    document.body.append(d); d.addEventListener('close', () => d.remove()); d.querySelector('.link').onclick = () => d.close();
+    d.querySelector('form').onsubmit = e => { e.preventDefault(); const word = $('#phw').value.trim(); if (!word) return; for (let i = 0, k = 0; i < src.length; i += 11000, k++) net.send({ t: 'up', i: k, d: src.slice(i, i + 11000), end: i + 11000 >= src.length, word }); };
+    d.showModal(); $('#phw').focus();
+  };
+  im.src = url;
+});
+let foto = null, blocks = 0;
+function photoIn(src) {
+  const [u, n] = src.startsWith('data:') ? [src] : src.split('#'), im = new Image();
+  im.onload = () => { foto = n === undefined ? { im, x: 0, y: 0, w: im.naturalWidth, h: im.naturalHeight } : { im, x: n % 12 * 288, y: Math.floor(n / 12) * 288, w: 288, h: 288 }; blocks = 0; const c = $('#fc'); if (c) { const k = 960 / Math.max(foto.w, foto.h); c.width = foto.w * k; c.height = foto.h * k; c.style.setProperty('--r', foto.w / foto.h); } paintFoto(); }; im.src = u;
+}
+// De 4 cuadros de ancho hasta la imagen completa cuando queda el 12 % del tiempo.
+function paintFoto() {
+  const c = $('#fc'); if (!c || !foto || !S?.fo) return; const e = S.phase === 'freveal' ? 1 : S.total ? 1 - Math.max(0, end - performance.now()) / S.total : 0, n = e >= .88 ? 999 : Math.round(4 * 32 ** (e / .88)); if (n === blocks) return; blocks = n;
+  const g = c.getContext('2d'); let { im, x, y, w, h: t } = foto; if (n === 999) { g.imageSmoothingEnabled = true; g.drawImage(im, x, y, w, t, 0, 0, c.width, c.height); return; }
+  let s = document.createElement('canvas'), tw = Math.max(1, n), th = Math.max(1, Math.round(n * t / w)); s.width = w; s.height = t; s.getContext('2d').drawImage(im, x, y, w, t, 0, 0, w, t);
+  while (s.width / 2 > tw) { const z = document.createElement('canvas'); z.width = Math.max(tw, Math.ceil(s.width / 2)); z.height = Math.max(th, Math.ceil(s.height / 2)); z.getContext('2d').drawImage(s, 0, 0, z.width, z.height); s = z; } // a mitades, para promediar bien los colores
+  const z = document.createElement('canvas'); z.width = tw; z.height = th; z.getContext('2d').drawImage(s, 0, 0, tw, th); g.imageSmoothingEnabled = false; g.drawImage(z, 0, 0, c.width, c.height);
+}
+setInterval(() => { if (S?.phase === 'fguess') paintFoto(); }, 120);
+const fcan = () => `<canvas id="fc" width="960" height="960" role="img" aria-label="Foto misteriosa"></canvas>`;
+const fguess = () => { const F = S.fo; return `${timer()}<div class="wrap draw ${S.me ? '' : 'tv'}"><div class="row between"><h3>${h(F.theme)}${F.by && !F.mine ? ` · la subió ${h(F.by)}` : ''}</h3>${S.joker ? `<b>${JOK[S.joker]}</b>` : ''}<div class="secs"></div></div>${F.mine ? `<div class="banner" style="font-size:22px;padding:8px 14px;text-align:center">Es tu foto: ${h(F.word)}. ¡No digas nada!</div>` : F.can ? '<form id="ff" autocomplete="off" class="duo" style="grid-template-columns:1fr auto"><input id="fa" maxlength="60" aria-label="¿Qué o quién es?" placeholder="¿Qué o quién es?" autocorrect="off" spellcheck="false" enterkeyhint="send"><button class="btn go" style="min-height:58px">Enviar</button></form><p id="rs" role="status" style="text-align:center;min-height:24px;font-weight:800"></p>' : ''}<div id="won"></div>${fcan()}<div id="feed"></div></div>`; };
+function fotoPatch() {
+  const F = S.fo; if (S.me && F.solved.includes(S.me) && $('#ff')) { $('#ff').remove(); $('#rs').remove(); $('#won').innerHTML = '<h2 class="pop yes" style="text-align:center">¡Acertaste!</h2>'; tune(523, 659, 784); }
+  $('#feed').innerHTML = F.solved.map(i => P(i) ? `<b class="yes">${h(P(i).name)} acertó</b>` : '').join('') + F.tries.map(x => `<span>${h(x.name)}: ${h(x.text)}</span>`).join('');
+}
+const freveal = () => { const F = S.fo, my = P(S.me); return `${timer()}<div class="wrap draw ${S.me ? '' : 'tv'}" style="text-align:center"><h2 class="pop">Era: ${h(F.word)}</h2><h3>${F.solved.length ? 'Acertaron: ' + F.solved.map(i => h(P(i)?.name || '')).filter(Boolean).join(', ') : '¡Nadie la reconoció!'}${my?.gain ? ` · +${my.gain}` : ''}</h3>${fcan()}${stk()}</div>`; };
 
 /* ---------- Mentiroso ---------- */
 const lieq = fill => h(S.li.text).replace('___', fill ? `<u>${h(fill)}</u>` : '<span class="gap"></span>');
@@ -250,7 +292,7 @@ function final() {
 }
 const saved = () => { const last = S.round >= S.rounds; return `<div class="wrap mid ${S.me ? '' : 'tv'}"><h2 class="pop">${last ? '¡Terminaron las rondas!' : '¡Respuestas guardadas!'}</h2><p>${last ? 'Ahora sí, a ver cómo les fue.' : 'Los resultados salen al final. ¡Sigan!'}</p>${stk()}</div>`; };
 const gintro = () => `<div class="wrap mid ${S.me ? '' : 'tv'}"><h1 class="pop">¡Hora de los resultados!</h1><p style="font-size:22px">${S.pend === 1 ? 'Revisen la ronda' : `Revisen las ${S.pend} rondas`} y descubran quién gana.</p>${stk()}</div>`;
-const VIEWS = { lwrite, lvote, lshow, lend, saved, gintro, ilook, iclue, ivote, ilast, ireveal, dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
+const VIEWS = { fguess, freveal, lwrite, lvote, lshow, lend, saved, gintro, ilook, iclue, ivote, ilast, ireveal, dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
 function draw() {
   if (location.hash === '#admin') { if (key !== 'admin') { key = 'admin'; Admin.open(app, h, toast); } return; }
   if (page === 'home' || !S) { key = 'home'; app.innerHTML = home(); return; }
@@ -262,7 +304,8 @@ function draw() {
   if (sv && !isNew) return svPatch();
   if (drw && !isNew) return drawPatch();
   if ((S.phase === 'lwrite' || S.phase === 'lvote') && !isNew) { const pp = $('#people'); if (pp) pp.outerHTML = people(); return; }
-  if (['lshow', 'lend', 'dreveal', 'ilook', 'iclue', 'ilast', 'ireveal'].includes(S.phase) && !isNew) return;
+  if (S.phase === 'fguess' && !isNew) return fotoPatch();
+  if (['freveal', 'lshow', 'lend', 'dreveal', 'ilook', 'iclue', 'ilast', 'ireveal'].includes(S.phase) && !isNew) return;
   if (S.phase === 'reveal' && !isNew) { const o = $('#okb'); if (o) o.outerHTML = okbtn(); return; }
   if (S.phase === 'ready') peek = false;
   if (S.phase === 'spin' && !isNew) return;
@@ -278,6 +321,7 @@ function draw() {
     if (S.phase === 'final' && was !== 'home') tune(523, 659, 784, 1047, 784, 1047);
   }
   if (drw || S.phase === 'dreveal') { if (drw) ink = []; stroke = null; pend = []; repaint(); if (drw) { drawPatch(); $('#ga')?.focus(); if (S.dr.mine || S.dr.can) buzz([80, 60, 80]); } else if (S.dr.solved.length) tune(523, 659, 784); net.send({ t: 'inkall' }); }
+  if (S.fo && isNew && (S.phase === 'fguess' || S.phase === 'freveal')) { foto = null; blocks = 0; net.send({ t: 'photo' }); if (S.phase === 'fguess') { fotoPatch(); $('#fa')?.focus(); if (S.fo.can) buzz([80, 60, 80]); } else if (S.fo.solved.length) tune(523, 659, 784); }
   if (S.li && isNew) { $('#mla')?.focus(); if (S.phase === 'lshow') setTimeout(() => tune(300, 240), 1300); if (S.phase === 'lend') tune(523, 659, 784); if (S.phase === 'lwrite' && !S.li.mine || S.phase === 'lvote' && S.li.vote === null) buzz([80, 60, 80]); }
   if (S.sp && isNew) { $('#ha,#ua')?.focus(); if (S.phase === 'ilook' || S.sp.turn === S.me && S.me) buzz([80, 60, 80]); if (S.phase === 'ilast') tune(523, 659, 784); if (S.phase === 'ireveal' && !S.sp.caught) tune(300, 260, 220); }
   if (sv) { svPatch(); $('#sa')?.focus(); if (canSay()) buzz([80, 60, 80]); }
@@ -301,7 +345,7 @@ function check() {
 }
 function sendWord() { const a = $('#la'), t = a.value.trim(); if (!t) return; net.send({ t: 'word', text: t }); a.value = ''; $('#rs').textContent = ''; }
 function tick() {
-  if (!S || !$('.time,.secs')) return; const left = Math.max(0, end - performance.now()), s = Math.ceil(left / 1000), hot = s <= 5 && ['play', 'grace', 'splay', 'steal', 'iclue', 'ilast', 'lwrite', 'lvote'].includes(S.phase);
+  if (!S || !$('.time,.secs')) return; const left = Math.max(0, end - performance.now()), s = Math.ceil(left / 1000), hot = s <= 5 && ['play', 'grace', 'splay', 'steal', 'iclue', 'ilast', 'lwrite', 'lvote', 'fguess'].includes(S.phase);
   if (S.phase === 'play' && S.rain && left < 300 && $('#la')?.value.trim()) sendWord();
   const t = $('#time'); if (t) { t.firstChild.style.width = (S.total ? left / S.total * 100 : 0) + '%'; t.classList.toggle('hot', hot); }
   app.querySelectorAll('.secs').forEach(e => { e.textContent = s; });
@@ -326,7 +370,7 @@ app.addEventListener('click', e => {
     admin() { save(); location.hash = 'admin'; }, mute() { mute = !mute; store.set('mute', mute); b.textContent = mute ? 'Activar sonido' : 'Silenciar'; b.setAttribute('aria-pressed', mute); },
     leave() { if (sure(b)) { send('leave'); if (/^#[a-z]{4}$/i.test(location.hash)) history.replaceState(null, '', location.pathname); } },
     mode() { send('config', { mode: id }); }, rounds() { send('config', { rounds: +id }); }, teams() { send('config', { teams: +id }); }, team() { send('team'); }, bot() { send('bot'); }, kick() { if (sure(b)) send('kick', { pid: id }); },
-    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, buzz() { send('buzz'); buzz(60); }, swap() { send('swap'); }, ok() { send('ok', { gen: S.gen }); beep(700); }, late() { send('config', { late: id === '1' }); }, believe() { send('believe', { i: +id }); beep(600); buzz(30); }, accuse() { send('accuse', { pid: id }); beep(500); buzz(30); }, peek() { peek = !peek; b.outerHTML = secret(); $('.secret')?.focus(); }, undo() { lift(); if (ink.pop()) { repaint(); send('ink', { o: 'undo' }); } }, wipe() { if (sure(b)) { lift(); ink = []; repaint(); send('ink', { o: 'clear' }); delete b.dataset.sure; b.textContent = 'Limpiar'; } },
+    level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, buzz() { send('buzz'); buzz(60); }, swap() { send('swap'); }, ok() { send('ok', { gen: S.gen }); beep(700); }, late() { send('config', { late: id === '1' }); }, pics() { send('config', { pics: +id }); }, pickfoto() { picker.click(); }, drop() { if (sure(b)) send('drop', { id }); }, believe() { send('believe', { i: +id }); beep(600); buzz(30); }, accuse() { send('accuse', { pid: id }); beep(500); buzz(30); }, peek() { peek = !peek; b.outerHTML = secret(); $('.secret')?.focus(); }, undo() { lift(); if (ink.pop()) { repaint(); send('ink', { o: 'undo' }); } }, wipe() { if (sure(b)) { lift(); ink = []; repaint(); send('ink', { o: 'clear' }); delete b.dataset.sure; b.textContent = 'Limpiar'; } },
     pen() { if (b.dataset.c) pen.c = +b.dataset.c; else pen.w = +b.dataset.w; app.querySelectorAll('[data-a=pen]').forEach(x => x.setAttribute('aria-pressed', x.dataset.c ? +x.dataset.c === pen.c : +x.dataset.w === pen.w)); }, grade() { send('grade', { u: +b.dataset.u, i: +id }); }, rjudge() { send('rjudge', { u: +b.dataset.u, i: +id }); },
     pass() { if (S.ros?.q) { send('rosco', { i: S.ros.q.i, pass: true }); $('#ra').focus(); } },
     start() { send('start'); }, spin() { send('spin'); }, skip() { send('skip', { gen: S.gen }); }, end() { if (sure(b)) send('lobby'); }, lobby() { send('lobby'); },
@@ -336,6 +380,7 @@ app.addEventListener('click', e => {
 app.addEventListener('submit', e => {
   if (location.hash === '#admin') return Admin.submit(e);
   e.preventDefault();
+  if (e.target.id === 'ff') { const a = $('#fa'), t = a.value.trim(); $('#rs').textContent = ''; if (t) net.send({ t: 'spot', text: t }); a.value = ''; a.focus(); return; }
   if (e.target.id === 'mlf') { const a = $('#mla'), t = a.value.trim(); if (t) net.send({ t: 'lie', text: t }); a.focus(); return; }
   if (e.target.id === 'hf' || e.target.id === 'uf') { const a = $('#ha,#ua'), t = a.value.trim(); if (t) net.send({ t: a.id === 'ha' ? 'clue' : 'unmask', text: t }); a.focus(); return; }
   if (e.target.id === 'gf') { const a = $('#ga'), t = a.value.trim(); $('#rs').textContent = ''; if (t) net.send({ t: 'guess', text: t }); a.value = ''; a.focus(); return; }
@@ -358,5 +403,5 @@ addEventListener('hashchange', () => { key = ''; draw(); });
 net = connect(); draw();
 }
 // Conserva abierto el teclado del celular al tocar Paso, Responder o Apuntar.
-document.addEventListener('pointerdown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button, #gf button')) e.preventDefault(); });
-document.addEventListener('mousedown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button, #gf button')) e.preventDefault(); });
+document.addEventListener('pointerdown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button, #gf button, #ff button')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (e.target.closest?.('#rf button, #lf button, #sf button, #gf button, #ff button')) e.preventDefault(); });

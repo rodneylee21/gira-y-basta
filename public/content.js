@@ -120,7 +120,7 @@ Historia|¿Qué imperio tenía su capital en Cusco?|Inca|Azteca|Maya|Romano`;
     surveys: typeof module !== 'undefined' ? require('./surveys.js').DEFAULT_SURVEYS : root.DEFAULT_SURVEYS,
     about: P.DEFAULT_ABOUT, draws: P.DEFAULT_DRAWS, secrets: P.DEFAULT_SECRETS,
     lies: typeof module !== 'undefined' ? require('./lies.js').DEFAULT_LIES : root.DEFAULT_LIES,
-    settings: { lieTime: 45, lieVote: 25, ptsLie: 100, spyTime: 30, voteTime: 75, ptsSpy: 100, knowTime: 20, ptsKnow: 100, drawTime: 70, ptsDraw: 100, surveyTime: 20, ptsSurvey: 1, rainTime: 30, ptsRain: 20, roscoTime: 60, roscoLetters: 10, classicCount: 6, ptsRosco: 50, classicTime: 90, graceTime: 5, quickTime: 15, triviaTime: 15, reviewTime: 15,
+    settings: { photoTime: 40, ptsPhoto: 100, lieTime: 45, lieVote: 25, ptsLie: 100, spyTime: 30, voteTime: 75, ptsSpy: 100, knowTime: 20, ptsKnow: 100, drawTime: 70, ptsDraw: 100, surveyTime: 20, ptsSurvey: 1, rainTime: 30, ptsRain: 20, roscoTime: 60, roscoLetters: 10, classicCount: 6, ptsRosco: 50, classicTime: 90, graceTime: 5, quickTime: 15, triviaTime: 15, reviewTime: 15,
       ptsUnique: 100, ptsRepeat: 50, ptsFirst: 50, ptsTrivia: 100, ptsSpeed: 100, jokers: true }
   };
   // Contenido guardado con una versión anterior: se conserva y se le suma solo lo que se agregó después.

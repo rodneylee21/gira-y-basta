@@ -36,6 +36,9 @@
       if (room.phase === 'buzz') { const t = V.units.map(solo).filter(Boolean); if (t.length) at(6000 + Math.random() * 6000, () => room.buzz(any(any(t)))); return; }
       const t = solo(V.units[room.phase === 'steal' ? V.to : V.k]); if (t) at(2500 + Math.random() * 3000, () => { const left = V.ans.filter(a => !a.open); room.say(any(t), Math.random() < .62 && left.length ? any(left).t.split('/')[0] : any(['Un elefante', 'La luna', 'Un robot', 'Pantuflas mágicas'])); }); return;
     }
+    const F = room.fo; if (F) {
+      if (room.phase === 'fguess') act.filter(p => p.id !== F.by).forEach(p => { const T = room.total, r = Math.random; at(T * (.1 + r() * .3), () => room.spot(p, ['Una papa', 'Una nube', 'Mi tío', 'Un zapato'][Math.floor(r() * 4)])); if (r() < .65) at(T * (.5 + r() * .4), () => room.spot(p, F.word.split('/')[0])); }); return;
+    }
     const M = room.li; if (M) {
       const any = a => a[Math.floor(Math.random() * a.length)];
       if (room.phase === 'lwrite') act.forEach((p, i) => at(4000 + Math.random() * 9000, () => { const used = Object.values(M.lies), l = M.fakes.filter(f => !used.some(u => u.toLowerCase() === f.toLowerCase())); room.lie(p, l.length ? any(l) : any(['Nadie lo sabe', 'Algo muy raro', 'Un secreto']) + ' ' + (i + 1)); }));

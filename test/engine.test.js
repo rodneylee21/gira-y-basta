@@ -134,7 +134,7 @@ t('dibuja y adivina: palabra secreta, trazos, puntos y equipos', () => {
   A.deepEqual(who.sort(), [0, 1]); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
   const z = party('draw', 2); z.spin(); z.play(); z.remove(z.dr.who); z.view(z.players[0].id); z.endPlay(); z.view(null, true); z.destroy();
 });
-t('la mezcla incluye los diez juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 10); A.equal(party('mix', 1).order.length, 6); });
+t('la mezcla incluye los once juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 11); A.equal(party('mix', 1).order.length, 6); });
 t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
   const c = cleanContent(DEFAULT_CONTENT); A.equal(c.secrets.length, DEFAULT_CONTENT.secrets.length); A.equal(new Set(c.secrets.map(q => q.cat + q.word)).size, c.secrets.length); A.match(party('spy', 2).e, /3 jugadores/);
   const run = (n = 3) => { const r = party('spy', n); r.spin(); r.play(); const G = r.sp, imp = r.P(G.who), crew = r.players.filter(p => p !== imp); return { r, G, imp, crew, w: G.word.split('/')[0] }; };
@@ -163,4 +163,15 @@ t('mentiroso: verdad oculta, mentiras repetidas, votos y puntos', () => {
   A.equal(G.opts.length, 4); const v = r.view(a.id).li; A.ok(v.opts.every(o => !('ok' in o) && !('by' in o))); const i = G.opts.findIndex(o => o.by.includes(a.id)), t = G.opts.findIndex(o => o.ok), j = G.opts.findIndex(o => o.by.includes(d.id)); A.deepEqual(G.opts[i].by, [a.id, b.id]); A.ok(v.opts[i].own);
   r.believe(a, i); r.believe(a, 99); r.believe(a, 1.5); A.deepEqual(G.votes, {}); r.believe(a, t); r.believe(b, j); r.believe(d, i); r.believe(e, i); A.equal(r.phase, 'lshow'); A.equal(G.steps[0], j); A.ok(!r.view(a.id).li.opts.some(o => o.ok)); r.skip(); A.equal(G.steps[1], i); r.view(null, true); r.skip(); A.equal(r.phase, 'lend'); A.deepEqual(r.players.map(p => p.gain), [200, 100, 50, 0]); A.ok(r.view(null, true).li.opts[t].ok); r.scores(); r.nextRound(); A.equal(r.phase, 'ready'); r.destroy();
   const s = party('lie', 3); s.spin(); s.play(); s.openVote(); A.equal(s.li.opts.length, 4); s.closeVote(); A.equal(s.phase, 'lend'); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
+});
+t('foto misteriosa: fotos de la sala, secreto, puntos y límites', () => {
+  const { PICS } = require('../public/pics.js'); A.equal(PICS.length, 96); for (const l of [1, 2, 3]) A.ok(PICS.filter(q => q.lv === l).length >= 20);
+  const c = cleanContent(DEFAULT_CONTENT); c.settings.jokers = false; const h = new Hub(() => c), conn = () => { const m = []; return { m, send: o => m.push(o), last: k => m.filter(x => x.t === k).at(-1) }; }, a = conn(), b = conn(), d = conn(), img = 'data:image/jpeg;base64,' + 'A'.repeat(30000);
+  h.handle(a, { t: 'create', play: true, name: 'Ana' }); const code = a.m[0].code, r = h.rooms.get(code); h.handle(b, { t: 'join', code, name: 'Beto' }); h.handle(d, { t: 'join', code, name: 'Dani' }); h.handle(a, { t: 'config', mode: 'photo', rounds: 3, pics: 1 }); h.handle(a, { t: 'start' }); A.match(a.last('error').text, /Suban/);
+  const up = (x, word, s) => { for (let i = 0, k = 0; i < s.length; i += 11000, k++) h.handle(x, { t: 'up', i: k, d: s.slice(i, i + 11000), end: i + 11000 >= s.length, word }); };
+  up(b, 'x', 'data:text/html;base64,AAAA'); A.match(b.last('error').text, /leer/); up(b, 'x', 'data:image/jpeg;base64,A" onerror="'); A.equal(r.photos.length, 0); up(b, 'x', img + 'A'.repeat(140000)); A.equal(r.photos.length, 0); up(b, 'Tío Beto/Betito', img); A.ok(b.last('photook')); A.equal(r.photos[0].src, img);
+  A.equal(r.view(a.pid).photos.n, 1); A.deepEqual(r.view(a.pid).photos.mine, []); h.handle(a, { t: 'drop', id: r.photos[0].id }); A.equal(r.photos.length, 1); for (let i = 0; i < 6; i++) up(d, 'Foto ' + i, img); A.equal(r.photos.length, 6); r.photos = r.photos.slice(0, 1);
+  h.handle(a, { t: 'start' }); r.spin(); r.play(); A.equal(r.phase, 'fguess'); A.equal(r.fo.word, 'Tío Beto/Betito'); A.ok(!JSON.stringify(r.view(a.pid, true)).includes('Beto/')); A.equal(r.view(a.pid).fo.word, null); A.equal(r.view(b.pid).fo.word, 'Tío Beto'); h.handle(a, { t: 'photo' }); A.equal(a.last('photo').src, img);
+  h.handle(b, { t: 'spot', text: 'tio beto' }); A.equal(r.fo.solved.length, 0); h.handle(a, { t: 'spot', text: 'un perro' }); A.match(a.last('nope').text, /no es/); h.handle(a, { t: 'spot', text: 'betito' }); A.equal(r.phase, 'fguess'); h.handle(d, { t: 'spot', text: 'tio beto' }); A.equal(r.phase, 'freveal'); A.ok(r.P(a.pid).gain >= 100); A.equal(r.P(b.pid).gain, 100);
+  r.skip(); A.equal(r.phase, 'ready'); A.match(r.fo.src, /^pics\.webp#\d+$/); h.handle(b, { t: 'leave' }); A.equal(r.photos.length, 0); r.view(null, true); r.destroy();
 });

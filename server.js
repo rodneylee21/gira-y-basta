@@ -18,7 +18,7 @@ function admin(req) {
   if (crypto.timingSafeEqual(sha(encoded(req)), sha(PIN))) return 200;
   fails++; return 401;
 }
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
 const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
 
 const server = http.createServer(async (req, res) => {
@@ -41,8 +41,8 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, content);
     }
     const name = u.pathname === '/' ? 'index.html' : u.pathname.slice(1);
-    if (!/^[\w-]+\.(html|js|css)$/.test(name) || !fs.existsSync(path.join(__dirname, 'public', name))) return json(res, 404, {});
-    res.writeHead(200, { 'content-type': TYPES[path.extname(name)] + '; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    if (!/^[\w-]+\.(html|js|css|webp)$/.test(name) || !fs.existsSync(path.join(__dirname, 'public', name))) return json(res, 404, {});
+    res.writeHead(200, { 'content-type': TYPES[path.extname(name)] + '; charset=utf-8', 'cache-control': name.endsWith('.webp') ? 'max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff' });
     fs.createReadStream(path.join(__dirname, 'public', name)).pipe(res);
   } catch (e) { console.error(e); if (!res.headersSent) json(res, 500, {}); }
 });
