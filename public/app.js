@@ -9,12 +9,15 @@ const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['B
 const LEVEL = ['Mixto', 'Fácil', 'Medio', 'Difícil'], lvl = () => S.cfg.level ? ' · ' + LEVEL[S.cfg.level] : '';
 const JOK = { double: 'Comodín: puntos dobles', flash: 'Comodín: ronda relámpago', steal: 'Comodín: el mejor roba 100 puntos' };
 const STK = ['Jajaja', '¡Eso!', '¡Uy!', 'Trampa', '¡Dale!', 'GG'];
-let S = null, key = '', page = 'home', me = store.get('me') || { name: '', av: Math.floor(Math.random() * 12) }, end = 0, net, screen = 'join', mute = store.get('mute'), joined = false, draftT, lastSec = -1, spinT = [], lastRos = '';
+let S = null, key = '', page = 'home', me = store.get('me') || { name: '', av: Math.floor(Math.random() * 12) }, end = 0, net, screen = 'join', mute = store.get('mute'), joined = false, draftT, lastSec = -1, spinT = [], lastRos = '', seenRound = 0;
 
 /* ---------- Sonido y vibración ---------- */
 let ac; const beep = (f, d = .08, type = 'triangle', v = .12, at = 0) => { if (mute || !ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); };
 const tune = (...n) => n.forEach((f, i) => beep(f, .16, 'triangle', .14, i * .1)), buzz = p => { try { navigator.vibrate?.(p); } catch {} };
-addEventListener('pointerdown', () => { try { ac ||= new AudioContext(); ac.resume(); } catch {} });
+// Los navegadores solo dejan sonar después de un toque o una tecla (el control de la TV cuenta como tecla).
+['pointerdown', 'keydown'].forEach(e => addEventListener(e, () => { try { ac ||= new AudioContext(); if (ac.state !== 'running') ac.resume().then(music); music(); } catch {} }));
+const MUS = ['suave', 'más alta', 'apagada']; let mus = store.get('mus') || 0;
+const bigScreen = () => page === 'room' && !!S && S.host && !S.me, music = () => Music.set(ac, bigScreen() && !mute && location.hash !== '#admin', mus);
 
 /* ---------- Dibujos ---------- */
 const face = i => { const c = COL[i % 8], e = i % 3, m = i % 4, b = ['M50 8C78 8 92 30 92 56S76 94 50 94 8 82 8 56 22 8 50 8', 'M18 20Q50 2 82 20Q98 55 84 88Q50 100 16 88Q2 55 18 20', 'M50 6L88 32Q98 62 78 90Q50 98 22 90Q2 62 12 32'][Math.floor(i / 4) % 3];
@@ -45,6 +48,7 @@ function onMsg(m) {
   else if (m.t === 'error') toast(m.text);
   else if (m.t === 'nope') { const e = $('#rs'); if (e) { e.classList.add('nope'); e.textContent = m.text; beep(220, .12); } }
   else if (m.t === 'ink') inkIn(m);
+  else if (m.t === 'seen') store.set('seen', m.u);
   else if (m.t === 'photo') photoIn(m.src);
   else if (m.t === 'photook') { $('#phd')?.close(); toast('¡Foto lista!'); }
   else if (m.t === 'sticker') sticker(m);
@@ -78,7 +82,7 @@ const home = () => {
     : `<button class="btn go" data-a="create" data-play="1">Crear sala y jugar</button><button class="btn sky" data-a="create">Usar esto como pantalla grande</button>${window.DEMO ? '' : '<button class="link" data-a="jn">Ya tengo un código</button>'}`}
   </div><button class="link" data-a="admin">Administrar preguntas y ajustes</button></div></div></div>`;
 };
-const top_ = () => `<div class="top"><div><b>${S.code}</b><span class="grow">${S.phase === 'lobby' ? '' : S.phase === 'final' ? 'Final' : S.phase === 'gintro' ? 'Resultados' : S.grade ? `Resultados: ${S.grade.i} de ${S.grade.n}` : `Ronda ${S.round} de ${S.rounds}`}</span><button data-a="mute" aria-pressed="${!!mute}">${mute ? 'Activar sonido' : 'Silenciar'}</button><button data-a="leave">Salir</button></div></div>`;
+const top_ = () => `<div class="top"><div><b>${S.code}</b><span class="grow">${S.phase === 'lobby' ? '' : S.phase === 'final' ? 'Final' : S.phase === 'gintro' ? 'Resultados' : S.grade ? `Resultados: ${S.grade.i} de ${S.grade.n}` : `Ronda ${S.round} de ${S.rounds}`}</span>${bigScreen() ? `<button data-a="music">Música: ${MUS[mus]}</button>` : ''}<button data-a="mute" aria-pressed="${!!mute}">${mute ? 'Activar sonido' : 'Silenciar'}</button><button data-a="leave">Salir</button></div></div>`;
 const timer = () => `<div class="time" id="time"><i></i></div>`;
 const okbtn = () => S.me && S.oks ? `<button class="btn sm ${S.oks.me ? '' : 'sky'}" id="okb" data-a="ok" ${S.oks.me ? 'disabled' : ''}>${S.oks.me ? 'Esperando' : 'Listo'} ${S.oks.n}/${S.oks.of}</button>` : '';
 const hostbar = () => S.me && S.oks && !S.host ? `<div class="hostbar"><div style="justify-content:center">${okbtn()}</div></div>` : S.host && !['lobby', 'final', 'closing'].includes(S.phase) ? `<div class="hostbar"><div><button class="btn sm" data-a="end">Terminar juego</button>${okbtn()}<button class="btn sm" data-a="skip">Siguiente</button></div></div>` : '';
@@ -295,6 +299,7 @@ const saved = () => { const last = S.round >= S.rounds; return `<div class="wrap
 const gintro = () => `<div class="wrap mid ${S.me ? '' : 'tv'}"><h1 class="pop">¡Hora de los resultados!</h1><p style="font-size:22px">${S.pend === 1 ? 'Revisen la ronda' : `Revisen las ${S.pend} rondas`} y descubran quién gana.</p>${stk()}</div>`;
 const VIEWS = { fintro, fguess, freveal, lwrite, lvote, lshow, lend, saved, gintro, ilook, iclue, ivote, ilast, ireveal, dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
 function draw() {
+  music();
   if (location.hash === '#admin') { if (key !== 'admin') { key = 'admin'; Admin.open(app, h, toast); } return; }
   if (page === 'home' || !S) { key = 'home'; app.innerHTML = home(); return; }
   const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain && !S.sv && !S.dr, drw = S.phase === 'play' && !!S.dr, sv = S.phase === 'splay' || S.phase === 'steal', ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.phase === 'iclue' ? '-' + S.sp.k : S.li ? `-${S.li.k}${S.li.mine ? 'm' : ''}${S.li.vote ?? ''}` : '') + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
@@ -313,6 +318,7 @@ function draw() {
   const f = document.activeElement?.dataset, keep = f?.a && !isNew ? `[data-a="${f.a}"]${f.id ? `[data-id="${f.id}"]` : ''}` : '';
   app.innerHTML = top_() + (rain ? rainPlay() : ros ? roscoPlay() : drw ? drawing() : writing ? words() : (VIEWS[S.phase] || trivia)()) + hostbar();
   if (keep) $(keep)?.focus();
+  if (isNew && S.host && S.round && S.round !== seenRound) { seenRound = S.round; net.send({ t: 'seen' }); } // para no repetir preguntas otro día
   if (isNew) {
     scrollTo(0, 0); lastSec = -1;
     if (S.phase === 'spin') runWheel();
@@ -368,8 +374,8 @@ app.addEventListener('click', e => {
     av() { save(); me.av = +id; save(); app.querySelectorAll('[data-a=av]').forEach(x => x.setAttribute('aria-pressed', x === b)); beep(500 + id * 40); },
     mk() { save(); screen = 'make'; draw(); }, jn() { save(); screen = 'join'; draw(); },
     join() { const c = $('#code').value.trim().toUpperCase(); if (!named()) return; if (!/^[A-Z]{4}$/.test(c)) { toast('El código tiene 4 letras'); return $('#code').focus(); } send('join', { code: c, name: me.name, av: me.av }); },
-    create() { const play = !!b.dataset.play; if (play && !named()) return; save(); send('create', { play, name: me.name, av: me.av }); if (window.DEMO) for (let i = 0; i < 3; i++) send('bot'); },
-    admin() { save(); location.hash = 'admin'; }, mute() { mute = !mute; store.set('mute', mute); b.textContent = mute ? 'Activar sonido' : 'Silenciar'; b.setAttribute('aria-pressed', mute); },
+    create() { const play = !!b.dataset.play; if (play && !named()) return; save(); send('create', { play, name: me.name, av: me.av, seen: store.get('seen') }); if (window.DEMO) for (let i = 0; i < 3; i++) send('bot'); },
+    admin() { save(); location.hash = 'admin'; }, mute() { mute = !mute; store.set('mute', mute); b.textContent = mute ? 'Activar sonido' : 'Silenciar'; b.setAttribute('aria-pressed', mute); music(); }, music() { mus = (mus + 1) % 3; store.set('mus', mus); b.textContent = 'Música: ' + MUS[mus]; music(); },
     leave() { if (sure(b)) { send('leave'); if (/^#[a-z]{4}$/i.test(location.hash)) history.replaceState(null, '', location.pathname); } },
     mode() { send('config', { mode: id }); }, rounds() { send('config', { rounds: +id }); }, teams() { send('config', { teams: +id }); }, team() { send('team'); }, bot() { send('bot'); }, kick() { if (sure(b)) send('kick', { pid: id }); },
     level() { send('config', { level: +id }); }, turns() { send('config', { turns: id === '1' }); }, buzz() { send('buzz'); buzz(60); }, swap() { send('swap'); }, ok() { send('ok', { gen: S.gen }); beep(700); }, late() { send('config', { late: id === '1' }); }, pics() { send('config', { pics: +id }); }, pickfoto() { picker.click(); }, drop() { if (sure(b)) send('drop', { id }); }, believe() { send('believe', { i: +id }); beep(600); buzz(30); }, accuse() { send('accuse', { pid: id }); beep(500); buzz(30); }, peek() { peek = !peek; b.outerHTML = secret(); $('.secret')?.focus(); }, undo() { lift(); if (ink.pop()) { repaint(); send('ink', { o: 'undo' }); } }, wipe() { if (sure(b)) { lift(); ink = []; repaint(); send('ink', { o: 'clear' }); delete b.dataset.sure; b.textContent = 'Limpiar'; } },

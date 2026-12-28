@@ -40,7 +40,7 @@ t('rosco por turnos: pasa, acierta, falla, corrige y suma al equipo', () => {
   A.deepEqual(r.players.map(p => p.score), [500, 0, 500, 0]); r.destroy();
 });
 t('rosco individual y banco de pistas', () => {
-  const { matches, letterOf } = require('../public/engine.js'), c = cleanContent(DEFAULT_CONTENT); A.equal(c.clues.length, 382);
+  const { matches, letterOf } = require('../public/engine.js'), c = cleanContent(DEFAULT_CONTENT); A.equal(c.clues.length, 502);
   const n = {}; c.clues.forEach(q => { const l = letterOf(q.answer); n[l + q.lv] = (n[l + q.lv] || 0) + 1; }); A.ok(Object.values(n).every(x => x >= 3)); A.equal(Object.keys(n).length, 60);
   A.ok(matches('el elefamte', 'Elefante')); A.ok(matches('tele', 'Televisión/Tele')); A.ok(!matches('oro', 'Oso')); A.ok(!matches('', 'Oso'));
   const r = make('rosco', 1); A.equal(r.ros.turns, false); r.lobby(); r.addPlayer('Z', 1); r.configure({ teams: 0 }); r.start(); A.ok(r.ros.shared); r.spin(); r.play(); A.equal(r.ros.units.length, 2);
@@ -49,7 +49,7 @@ t('rosco individual y banco de pistas', () => {
 
 t('niveles: cada juego usa el elegido y completa con el más cercano', () => {
   const c = cleanContent(DEFAULT_CONTENT), by = k => new Map(c[k].map(x => [x.text || x.name, x.lv]));
-  A.equal(c.questions.length, 299); c.questions.forEach(q => A.equal(new Set(q.options).size, 4, q.text));
+  A.equal(c.questions.length, 528); c.questions.forEach(q => A.equal(new Set(q.options).size, 4, q.text));
   const themes = new Set(c.questions.map(q => q.theme)); for (const l of [1, 2, 3]) A.equal(new Set(c.questions.filter(q => q.lv === l).map(q => q.theme)).size, themes.size);
   for (const level of [1, 2, 3]) for (const mode of ['classic', 'quick', 'trivia', 'rosco']) {
     const r = new Room('T', () => c, () => {}); for (let i = 0; i < 4; i++) r.addPlayer('J', i); r.configure({ mode, level, rounds: 30, teams: 2 }); r.start(); const seen = new Set(), sheet = r.cats;
@@ -64,10 +64,10 @@ t('niveles: cada juego usa el elegido y completa con el más cercano', () => {
 });
 t('contenido viejo: conserva lo propio, recibe niveles y las preguntas nuevas', () => {
   const { upgrade } = require('../public/content.js'), old = { letters: ['A'], categories: [{ id: 'c1', name: 'Nombre', classic: true }], questions: [{ id: 'x', theme: 'Familia', text: 'Mía', options: ['1', '2', '3', '4'] }], settings: { quickTime: 33 } };
-  const c = cleanContent(upgrade(old)); A.equal(c.settings.quickTime, 33); A.equal(c.questions[0].text, 'Mía'); A.equal(c.questions.length, 252); A.equal(c.categories.length, 28); A.equal(c.categories[0].lv, 1); A.equal(c.clues.length, 382);
+  const c = cleanContent(upgrade(old)); A.equal(c.settings.quickTime, 33); A.equal(c.questions[0].text, 'Mía'); A.equal(c.questions.length, 481); A.equal(c.categories.length, 60); A.equal(c.categories[0].lv, 1); A.equal(c.clues.length, 502);
   A.equal(upgrade(c), c);
   const D = cleanContent(DEFAULT_CONTENT), v2 = { ...D, v: 2, questions: D.questions.slice(5, 96), clues: D.clues.slice(0, 220), categories: D.categories.slice(0, 18) }, u = cleanContent(upgrade(v2));
-  A.equal(u.questions.length, 294); A.equal(u.clues.length, 382); A.equal(u.categories.length, 39); // lo que la persona borró no vuelve
+  A.equal(u.questions.length, 523); A.equal(u.clues.length, 502); A.equal(u.categories.length, 71); // lo que la persona borró no vuelve
 });
 
 t('lluvia de palabras: se califica al final y solo al rival', () => {
@@ -144,7 +144,7 @@ t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
   { const { r, imp, crew } = run(); r.go('ivote', 0, null); r.accuse(crew[0], imp.id); r.accuse(crew[1], crew[0].id); r.endVotes(); A.equal(r.phase, 'ireveal'); A.deepEqual([imp.gain, crew[0].gain, crew[1].gain], [200, 100, 0]); r.destroy(); }
   { const { r, imp, crew } = run(4); r.go('ivote', 0, null); crew.forEach(p => r.accuse(p, imp.id)); r.remove(imp.id); A.equal(r.phase, 'ireveal'); r.view(crew[0].id); r.destroy(); }
   { const { r } = run(4); r.players.forEach(p => r.setOn(p.id, false)); r.nextClue(); A.equal(r.phase, 'ivote'); r.endVotes(); r.scores(); r.nextRound(); A.ok(r.paused); r.view(null, true); r.destroy(); }
-  const old = { ...c, v: 5, about: c.about.slice(0, 3) }; delete old.secrets; const u = cleanContent(require('../public/content.js').upgrade(old)); A.equal(u.about.length, 3); A.equal(u.secrets.length, c.secrets.length);
+  const old = { ...c, v: 5, about: c.about.slice(0, 3) }; delete old.secrets; const u = cleanContent(require('../public/content.js').upgrade(old)); A.equal(u.about.length, 27); A.equal(u.secrets.length, c.secrets.length);
 });
 t('resultados al final: sin revelar nada durante las rondas y con los mismos puntos', () => {
   const r = party('trivia', 2, { late: true }), [a, b] = r.players;
@@ -174,4 +174,13 @@ t('foto misteriosa: fotos de la sala, secreto, puntos y límites', () => {
   A.equal(r.view(a.pid).rounds, 1); h.handle(a, { t: 'start' }); A.equal(r.phase, 'fintro'); A.ok(!JSON.stringify(r.view(a.pid, true)).includes('Beto/')); A.equal(r.view(a.pid).rounds, 1); r.skip(); A.equal(r.phase, 'fguess'); A.equal(r.fo.word, 'Tío Beto/Betito'); A.ok(!JSON.stringify(r.view(a.pid, true)).includes('Beto/')); A.equal(r.view(a.pid).fo.word, null); A.equal(r.view(b.pid).fo.word, 'Tío Beto'); h.handle(a, { t: 'photo' }); A.equal(a.last('photo').src, img);
   h.handle(b, { t: 'spot', text: 'tio beto' }); A.equal(r.fo.solved.length, 0); h.handle(a, { t: 'spot', text: 'un perro' }); A.match(a.last('nope').text, /no es/); h.handle(a, { t: 'spot', text: 'betito' }); A.equal(r.phase, 'fguess'); h.handle(d, { t: 'spot', text: 'tio' }); A.equal(r.phase, 'fguess'); h.handle(d, { t: 'spot', text: 'beto' }); A.equal(r.phase, 'freveal'); A.ok(r.P(a.pid).gain >= 100); A.equal(r.P(b.pid).gain, 100);
   r.skip(); A.equal(r.phase, 'final'); h.handle(a, { t: 'start' }); A.equal(r.phase, 'fintro'); r.lobby(); h.handle(a, { t: 'config', pics: 0 }); h.handle(a, { t: 'start' }); A.equal(r.phase, 'ready'); A.ok(!r.wheels[0].items.includes('Fotos nuestras')); A.equal(r.view(a.pid).rounds, 3); A.match(r.fo.src, /^pics\.webp#\d+$/); h.handle(b, { t: 'leave' }); A.equal(r.photos.length, 0); r.view(null, true); r.destroy();
+});
+t('contenido sin repetidos, con mucho del Ecuador, y memoria de lo que ya salió', () => {
+  const { norm } = require('../public/engine.js'), c = cleanContent(DEFAULT_CONTENT), key = { questions: 'text', clues: 'text', surveys: 'text', about: 'text', lies: 'text', draws: 'word', secrets: 'word', categories: 'name' };
+  for (const k in key) { A.equal(c[k].length, DEFAULT_CONTENT[k].length, k); A.equal(new Set(DEFAULT_CONTENT[k].map(x => x.id)).size, c[k].length, k); A.equal(new Set(c[k].map(x => norm(x[key[k]]))).size, c[k].length, k); }
+  A.ok(c.questions.filter(q => /Ecuador|ecuatorian/.test(q.theme)).length >= 200); A.ok(new Set(c.questions.map(q => q.theme)).size <= 24); c.questions.forEach(q => A.equal(new Set(q.options.map(norm)).size, 4, q.text));
+  const old = { ...c, v: 7, surveys: c.surveys.slice(1, 60), draws: c.draws.slice(0, 180) }, u = cleanContent(require('../public/content.js').upgrade(old)); A.equal(u.surveys.length, c.surveys.length - 1); A.equal(u.draws.length, c.draws.length);
+  const h = new Hub(() => c), m = [], conn = { send: o => m.push(o) }, bad = '<x> ' + 'z'.repeat(40), qs = c.questions.slice(1).map(q => q.id).join(' ');
+  h.handle(conn, { t: 'create', seen: { qs: qs + ' ' + bad, clues: 7, otro: 'x' } }); const r = h.rooms.get(m[0].code); A.equal(r.used.qs.size, 527); r.addPlayer('Ana', 0); r.configure({ mode: 'trivia', rounds: 3 }); r.start(); A.equal(r.q.text, c.questions[0].text);
+  h.handle(conn, { t: 'seen' }); const s = m.at(-1); A.equal(s.t, 'seen'); A.equal(s.u.qs.split(' ').length, 528); A.ok(JSON.stringify({ t: 'create', seen: Object.fromEntries(Object.entries(key).map(([k]) => [k, c[k].map(x => x.id).join(' ')])) }).length < 16000); r.destroy();
 });

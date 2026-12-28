@@ -5,6 +5,7 @@
   // En una foto familiar basta el nombre: "María" vale por "Tía María".
   const KIN = new Set('el la los las mi mis tu un una don dona senor senora tio tia papa mama papi mami abuelo abuela abuelito abuelita primo prima hermano hermana hijo hija sobrino sobrina suegro suegra cunado cunada padrino madrina bisabuelo bisabuela nieto nieta bebe nino nina perro perra perrito perrita gato gata gatito gatita'.split(' '));
   const byName = word => word.split('/').flatMap(w => { const n = w.trim().split(/\s+/).find(x => !KIN.has(norm(x))); return n && norm(n).length > 2 ? [w, n] : [w]; }).join('/');
+  const SEEN = ['qs', 'clues', 'surveys', 'about', 'draws', 'secrets', 'lies', 'cats', 'pics'];
   const JOKERS = ['double', 'flash', 'steal'], REVIEWS = ['review', 'rreview', 'wreview', 'reveal'];
   const SPIN_MS = 4800;
   const rnd = n => Math.floor(Math.random() * n);
@@ -53,7 +54,7 @@
     const secrets = arr(c.secrets).slice(0, 2000).map(x => ({ id: id(x?.id), word: clean(x?.word, 80), cat: clean(x?.cat, 24), lv: lv(x) })).filter(x => norm(x.word.split('/')[0]) && x.cat);
     const lies = arr(c.lies).slice(0, 2000).map(x => ({ id: id(x?.id), theme: clean(x?.theme, 22) || 'General', text: clean(x?.text, 160), answer: clean(x?.answer, 120), fakes: arr(x?.fakes).map(f => clean(f, 50)).filter(Boolean).slice(0, 6), lv: lv(x) })).filter(x => x.text && norm(x.answer.split('/')[0]) && x.fakes.length >= 3);
     const s = c.settings || {}, num = (k, d, a, b) => { const v = Math.round(Number(s[k])); return s[k] !== '' && s[k] != null && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
-    return { v: 7, letters, categories, questions, clues, surveys, about, draws, secrets, lies, settings: {
+    return { v: 8, letters, categories, questions, clues, surveys, about, draws, secrets, lies, settings: {
       photoTime: num('photoTime', 40, 15, 120), ptsPhoto: num('ptsPhoto', 100, 0, 1000),
       lieTime: num('lieTime', 45, 15, 180), lieVote: num('lieVote', 25, 10, 120), ptsLie: num('ptsLie', 100, 0, 1000),
       spyTime: num('spyTime', 30, 10, 120), voteTime: num('voteTime', 75, 15, 300), ptsSpy: num('ptsSpy', 100, 0, 1000),
@@ -73,6 +74,9 @@
       Object.assign(this, { code, getContent, onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
         cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
     }
+    // La pantalla que crea la sala recuerda qué salió otros días, para que no se repita.
+    remember(u) { for (const k of SEEN) if (typeof u?.[k] === 'string') u[k].slice(0, 9000).split(' ').forEach(x => { if (/^[\w-]{1,24}$/.test(x)) this.used[k].add(x); }); }
+    seen() { const o = {}; for (const k of SEEN) o[k] = [...this.used[k]].filter(x => k !== 'pics' || x[0] !== 'u').slice(-1500).join(' '); return o; }
     P(id) { return this.players.find(p => p.id === id); }
     live() { return this.players.filter(p => p.on); }
     addPlayer(name, av, bot = false) {
@@ -606,7 +610,7 @@
       const err = text => c.send({ t: 'error', text });
       if (m.t === 'create') {
         const r = this.create(); if (!r) return err('No hay salas libres. Intenta en un rato');
-        const p = m.play ? r.addPlayer(m.name, m.av) : null, tk = uid(24); r.tokens.set(tk, { pid: p?.id, host: true });
+        const p = m.play ? r.addPlayer(m.name, m.av) : null, tk = uid(24); r.tokens.set(tk, { pid: p?.id, host: true }); r.remember(m.seen);
         return this.attach(c, r, p?.id, true, tk);
       }
       if (m.t === 'join' || m.t === 'rejoin') {
@@ -636,6 +640,7 @@
           const e = sum > 6e7 ? 'No hay espacio para más fotos ahora. Intenta en un rato' : r.addPhoto(me, m.word, src); return e ? err(e) : c.send({ t: 'photook' });
         }
         case 'drop': return void (me && r.phase === 'lobby' && r.dropPhoto(me, m.id));
+        case 'seen': if (c.host) c.send({ t: 'seen', u: r.seen() }); return;
         case 'photo': if (r.fo && ['fguess', 'freveal'].includes(r.phase)) c.send({ t: 'photo', src: r.fo.src }); return;
         case 'spot': { const e = me && r.spot(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'lie': { const e = me && r.lie(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }

@@ -2,8 +2,12 @@
 (function (root) {
   const P = typeof module !== 'undefined' ? require('./party.js') : root;
   const X = typeof module !== 'undefined' ? require('./extra.js') : root.EXTRA, rows = t => t.trim().split('\n').map(l => l.split('|'));
+  const M = typeof module !== 'undefined' ? require('./more.js') : root.MORE;
+  // Lo nuevo va después de lo que ya había, con identificadores que siguen la cuenta.
+  const plus = (old, k, news) => [...old, ...news.map((x, i) => ({ id: k + (old.length + i + 1), ...x }))];
+  const byTheme = t => { let th; return t.trim().split('\n').flatMap(l => { if (l[0] === '#') { th = l.slice(1); return []; } const i = l.indexOf('|'); return [l.slice(0, i) + '|' + th + l.slice(i)]; }); };
   const clues = typeof module !== 'undefined' ? [...require('./clues.js').DEFAULT_CLUES] : [...root.DEFAULT_CLUES];
-  rows(X.CLUES).forEach(([lv, text, answer]) => clues.push({ id: 'p' + (clues.length + 1), text, answer, lv: +lv }));
+  [...rows(X.CLUES), ...rows(M.CLUES)].forEach(([lv, text, answer]) => clues.push({ id: 'p' + (clues.length + 1), text, answer, lv: +lv }));
   const Q = `
 Geografía|¿Cuál es la capital de Australia?|Canberra|Sídney|Melbourne|Perth
 Geografía|¿Cuál es el océano más grande?|Pacífico|Atlántico|Índico|Ártico
@@ -109,30 +113,33 @@ Historia|¿Qué imperio tenía su capital en Cusco?|Inca|Azteca|Maya|Romano`;
     ['Color', 1, 1, 1], ['Profesión', 1, 1, 2], ['Marca', 1, 1, 2], ['Película o serie', 1, 1, 2], ['Famoso', 1, 1, 2], ['Parte del cuerpo', 1, 0, 3],
     ['Prenda de ropa', 1, 1, 2], ['Instrumento musical', 1, 0, 3], ['Capital del mundo', 1, 1, 3], ['Deporte', 1, 1, 3], ['Personaje histórico', 1, 1, 3], ['Título de canción', 1, 1, 3]
   ];
-  const DEFAULT_CONTENT = { v: 7,
+  const DEFAULT_CONTENT = { v: 8,
     letters: 'ABCDEFGHIJLMNOPRSTUV'.split(''),
-    categories: [...cats, ...X.CATEGORIES].map(([name, c, r, lv], i) => ({ id: 'c' + (i + 1), name, classic: !!c, quick: !!r, lv })),
-    questions: [...Q.trim().split('\n').map((l, i) => LV[i] + '|' + l), ...N.trim().split('\n'), ...X.QUESTIONS.trim().split('\n')].map((l, i) => {
+    categories: [...cats, ...X.CATEGORIES, ...M.CATEGORIES].map(([name, c, r, lv], i) => ({ id: 'c' + (i + 1), name, classic: !!c, quick: !!r, lv })),
+    questions: [...Q.trim().split('\n').map((l, i) => LV[i] + '|' + l), ...N.trim().split('\n'), ...X.QUESTIONS.trim().split('\n'), ...byTheme(M.QUESTIONS)].map((l, i) => {
       const [lv, theme, text, ...options] = l.split('|');
       return { id: 'q' + (i + 1), theme, text, options, lv: +lv }; // options[0] es la correcta
     }),
     clues,
-    surveys: typeof module !== 'undefined' ? require('./surveys.js').DEFAULT_SURVEYS : root.DEFAULT_SURVEYS,
-    about: P.DEFAULT_ABOUT, draws: P.DEFAULT_DRAWS, secrets: P.DEFAULT_SECRETS,
-    lies: typeof module !== 'undefined' ? require('./lies.js').DEFAULT_LIES : root.DEFAULT_LIES,
+    surveys: plus(typeof module !== 'undefined' ? require('./surveys.js').DEFAULT_SURVEYS : root.DEFAULT_SURVEYS, 'e', rows(M.SURVEYS).map(([lv, text, ...a]) => ({ text, lv: +lv, answers: a.map(x => { const k = x.lastIndexOf(':'); return { t: x.slice(0, k), p: +x.slice(k + 1) }; }) }))),
+    about: plus(P.DEFAULT_ABOUT, 'k', rows(M.ABOUT).map(([lv, text, ...options]) => ({ text, options, lv: +lv }))),
+    draws: plus(P.DEFAULT_DRAWS, 'd', Object.entries(M.WORDS).flatMap(([lv, s]) => s.split(',').map(word => ({ word, lv: +lv })))),
+    secrets: plus(P.DEFAULT_SECRETS, 's', Object.entries(M.SECRETS).flatMap(([lv, s]) => s.split('\n').flatMap(l => { const [cat, w] = l.split(':'); return w.split(',').map(word => ({ word, cat, lv: +lv })); }))),
+    lies: plus(typeof module !== 'undefined' ? require('./lies.js').DEFAULT_LIES : root.DEFAULT_LIES, 'm', rows(M.LIES).map(([lv, theme, text, answer, f]) => ({ theme, text, answer, fakes: f.split(';'), lv: +lv }))),
     settings: { photoTime: 40, ptsPhoto: 100, lieTime: 45, lieVote: 25, ptsLie: 100, spyTime: 30, voteTime: 75, ptsSpy: 100, knowTime: 20, ptsKnow: 100, drawTime: 70, ptsDraw: 100, surveyTime: 20, ptsSurvey: 1, rainTime: 30, ptsRain: 20, roscoTime: 60, roscoLetters: 10, classicCount: 6, ptsRosco: 50, classicTime: 90, graceTime: 5, quickTime: 15, triviaTime: 15, reviewTime: 15,
       ptsUnique: 100, ptsRepeat: 50, ptsFirst: 50, ptsTrivia: 100, ptsSpeed: 100, jokers: true }
   };
   // Contenido guardado con una versión anterior: se conserva y se le suma solo lo que se agregó después.
-  const SIZES = { 1: [12, 48, 100], 2: [18, 96, 220], 3: [39, 299, 382], 4: [39, 299, 382], 5: [39, 299, 382], 6: [39, 299, 382] }; // cuántas categorías, preguntas y pistas traía cada versión
+  const SIZES = { 1: [12, 48, 100], 2: [18, 96, 220], 3: [39, 299, 382], 4: [39, 299, 382], 5: [39, 299, 382], 6: [39, 299, 382], 7: [39, 299, 382] }; // cuántas categorías, preguntas y pistas traía cada versión
   const upgrade = c => {
-    if (!c || typeof c !== 'object' || c.v >= 7) return c;
+    if (!c || typeof c !== 'object' || c.v >= 8) return c;
     const D = DEFAULT_CONTENT, [nc, nq, np] = SIZES[c.v] || SIZES[1], arr = x => Array.isArray(x) ? x : [], add = (mine, all, old, k) => {
       const lv = new Map(all.map(x => [x[k], x.lv])), has = new Set(arr(mine).map(x => x[k]));
       return [...arr(mine).map(x => ({ lv: lv.get(x[k]) || 2, ...x })), ...all.slice(old).filter(x => !has.has(x[k]))];
     };
     const n = arr(c.categories).filter(x => x.classic).length;
-    return { ...c, v: 7, surveys: Array.isArray(c.surveys) ? c.surveys : D.surveys, about: Array.isArray(c.about) ? c.about : D.about, draws: Array.isArray(c.draws) ? c.draws : D.draws, secrets: Array.isArray(c.secrets) ? c.secrets : D.secrets, lies: D.lies, settings: c.v ? c.settings : { ...c.settings, classicCount: Math.max(6, n) }, categories: add(c.categories, D.categories, nc, 'name'),
+    const more = (k, old, key) => Array.isArray(c[k]) ? add(c[k], D[k], old, key) : D[k];
+    return { ...c, v: 8, surveys: more('surveys', 60, 'text'), about: more('about', 60, 'text'), draws: more('draws', 180, 'word'), secrets: more('secrets', 160, 'word'), lies: more('lies', 65, 'text'), settings: c.v ? c.settings : { ...c.settings, classicCount: Math.max(6, n) }, categories: add(c.categories, D.categories, nc, 'name'),
       questions: add(c.questions, D.questions, nq, 'text'), clues: Array.isArray(c.clues) ? add(c.clues, D.clues, np, 'text') : D.clues };
   };
   if (typeof module !== 'undefined') module.exports = { DEFAULT_CONTENT, upgrade };
