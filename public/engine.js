@@ -100,7 +100,7 @@
   class Room {
     constructor(code, getContent, onChange) {
       Object.assign(this, { code, fam: [], getContent: () => this.withFam(getContent()), onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
-        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2, asks: false, bets: false }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), traps: new Set(), phrases: new Set(), nums: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
+        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2, asks: false, bets: false, pot: 0 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), traps: new Set(), phrases: new Set(), nums: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
     }
     // Saca un mensaje que no esté ya en la barra; las del grupo ocupan la mitad de los puestos (i par).
     nextSay(p, i, now) {
@@ -136,10 +136,11 @@
       if (!this.cfg.teams) return 0;
       const c = Array(this.cfg.teams).fill(0); this.players.forEach(p => c[p.team]++); return c.indexOf(Math.min(...c));
     }
-    remove(id) { this.photos = this.photos.filter(x => x.by !== id); this.players = this.players.filter(p => p.id !== id); if (this.turn === id) this.turn = this.live()[0]?.id; this.checkDone(); this.skipAway(); this.change(); }
+    remove(id) { if (this.phase === 'pot') delete this.pot.says[id]; this.photos = this.photos.filter(x => x.by !== id); this.players = this.players.filter(p => p.id !== id); if (this.turn === id) this.turn = this.live()[0]?.id; this.checkDone(); this.skipAway(); this.change(); }
     setOn(id, on) { const p = this.P(id); if (p) { p.on = on; if (!on) { this.checkDone(); this.skipAway(); } if (on && this.paused) { this.paused = false; return this.go('scores', 4000, this.nextRound); } this.change(); } }
     change() { this.touched = Date.now(); this.onChange(this); }
     go(phase, ms, next) {
+      if (phase === 'final') this.settle();
       clearTimeout(this.timer); this.oks.clear(); this.phase = phase; this.total = ms; this.deadline = ms ? Date.now() + ms : 0; this.next = next; this.gen++;
       if (ms) { this.timer = setTimeout(() => { try { next.call(this); } catch (e) { console.error(e); this.lobby(); } }, ms); // un error en una sala no tumba a las demás
         this.timer.unref?.(); }
@@ -177,14 +178,28 @@
       if ([0, 1, 2, 3].includes(m.level)) this.cfg.level = m.level;
       if ([0, 1, 2].includes(m.pics)) this.cfg.pics = m.pics;
       if (typeof m.late === 'boolean') this.cfg.late = m.late;
+      if (m.pot === 0 || (Number.isInteger(m.pot) && m.pot >= 25 && m.pot <= 2000 && m.pot % 25 === 0)) this.cfg.pot = m.pot; // base del pozo, en centavos
       for (const k of ['asks', 'bets']) if (typeof m[k] === 'boolean') this.cfg[k] = m[k];
       if (typeof m.turns === 'boolean') this.cfg.turns = m.turns;
       if (m.rounds) this.cfg.rounds = Math.min(30, Math.max(1, parseInt(m.rounds) || 6));
       if ([0, 2, 3, 4].includes(m.teams)) { this.cfg.teams = m.teams; this.players.forEach((p, i) => p.team = m.teams ? i % m.teams : 0); }
       this.change();
     }
-    start() {
-      if (this.phase !== 'lobby' && this.phase !== 'final') return;
+    /* Pozo: antes de empezar, cada quien dice si entra con la base. El juego solo lleva la cuenta; el dinero lo juntan ellos.
+       Gana quien tenga más puntos entre quienes entraron. Por equipos, se lo reparte el mejor equipo que haya puesto. */
+    inPot(p, yes) { if (this.phase !== 'pot' || p.bot || typeof yes !== 'boolean') return; this.pot.says[p.id] = yes; this.change(); }
+    potIds() { return Object.keys(this.pot?.says || {}).filter(id => this.pot.says[id]); }
+    potDone() {
+      if (this.phase !== 'pot') return; const l = this.potIds(), old = this.pot; this.pot = l.length > 1 ? { base: old.base, says: old.says, sum: old.base * l.length, live: true } : null;
+      const e = this.start(true); if (e) this.pot = old; return e;
+    }
+    settle() {
+      const G = this.pot; if (!G?.live) return; G.live = false; let l = this.players.filter(p => G.says[p.id]); const best = f => { const m = Math.max(...l.map(f)); l = l.filter(p => f(p) === m); };
+      if (this.cfg.teams) best(p => { const t = this.players.filter(x => x.team === p.team); return Math.round(t.reduce((s, x) => s + x.score, 0) / t.length); }); else best(p => p.score);
+      const n = l.length, c = Math.floor(G.sum / (n || 1)); G.won = l.map((p, i) => ({ id: p.id, name: p.name, c: c + (i < G.sum - c * n ? 1 : 0) }));
+    }
+    start(ok) {
+      if (!['lobby', 'final', ...(ok ? ['pot'] : [])].includes(this.phase)) return;
       const av = this.available();
       if (!this.live().length) return 'Falta al menos un jugador';
       const need = m => ({ know: 2, draw: 2, spy: 3, lie: 3, photo: 2, last: 2, joke: 3, near: this.cfg.mode === 'near' && this.cfg.asks ? 3 : 2 })[m] || 1, few = need(this.cfg.mode); if (this.live().length < few) return `Este juego necesita al menos ${few} jugadores`;
@@ -192,7 +207,8 @@
       if (this.onlyOurs()) this.photos.forEach(x => this.used.pics.delete(x.id));
       this.stars = {}; this.order = this.cfg.mode === 'mix' ? shuffle(av.filter(m => this.live().length >= need(m))) : av.filter(m => m === this.cfg.mode);
       if (!this.order.length) return 'Falta contenido para este juego. Agrégalo en Administrar';
-      this.sheet = null; this.pend = []; this.grading = false; this.players = this.players.filter(p => p.on);
+      if (!ok) { this.pot = null; this.back = 0; if (this.cfg.pot && this.live().filter(p => !p.bot).length > 1) { this.round = 0; this.pot = { base: this.cfg.pot, says: {} }; return this.go('pot', 0, null); } }
+      this.sheet = null; this.pend = []; this.grading = false; this.players = this.players.filter(p => p.on || this.pot?.says[p.id]);
       this.players.forEach(p => { p.score = 0; p.gain = 0; }); this.round = 0; this.nextRound();
     }
     // Lo del nivel elegido; si no llega a `min`, se completa con el nivel más cercano.
@@ -701,14 +717,16 @@
     }
     scores() { if (this.grading) return this.nextGrade(); if (this.cfg.late) return this.nextRound(); this.go('scores', 8000, this.nextRound); }
     skip() { if (this.next && this.phase !== 'closing' && this.phase !== 'lobby') { if (this.mode === 'know' && this.q) this.q.extra = true; this.next(); } }
-    lobby() { this.paused = false; this.players = this.players.filter(p => p.on); this.go('lobby', 0, null); }
+    lobby() { this.paused = false; if (this.pot?.live) this.back = this.pot.base; this.pot = null; this.players = this.players.filter(p => p.on); this.go('lobby', 0, null); }
 
     view(pid, host) {
-      const me = this.P(pid), ph = this.phase, showQ = ['play', 'reveal', 'scores'].includes(ph) && this.q, active = !['lobby', 'final'].includes(ph);
+      const me = this.P(pid), ph = this.phase, showQ = ['play', 'reveal', 'scores'].includes(ph) && this.q, active = !['lobby', 'final', 'pot'].includes(ph);
       const v = { t: 'state', code: this.code, phase: ph, gen: this.gen, round: this.round, rounds: this.rounds(), cfg: this.cfg, fam: this.fam.map(p => p.name), mode: active ? this.mode : null, host, me: pid || null,
         left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0, total: this.total || 0,
         players: this.players.map(p => ({ id: p.id, name: p.name, av: p.av, team: p.team, score: p.score, gain: p.gain, on: p.on, bot: p.bot, done: active && this.isDone(p), fill: active && this.mode === 'classic' ? this.filled(p) : 0 })) };
       const mine_ = pid && this.P(pid); if (mine_) v.says = this.bar(mine_);
+      if (this.pot) { const l = this.potIds(); v.pot = { base: this.pot.base, sum: this.pot.sum || this.pot.base * l.length, won: this.pot.won || null, ...(ph === 'pot' ? { says: this.pot.says } : {}) }; }
+      if (ph === 'lobby') v.back = this.back || 0;
       if (ph === 'lobby') v.photos = { n: this.photos.length, mine: this.photos.filter(x => pid && x.by === pid).map(x => ({ id: x.id, word: x.word })) };
       v.pend = this.pend.length; if (REVIEWS.includes(ph)) v.oks = { me: this.oks.has(pid), n: this.oks.size, of: this.live().filter(p => !p.bot).length };
       if (this.grading) v.grade = { i: this.gi + 1, n: this.pend.length };
@@ -810,6 +828,7 @@
         case 'lie': { const e = me && r.lie(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'joke': return void (me && r.jo && r.joke(me, m.text));
         case 'laugh': return void (me && r.jo && r.laugh(me, m.i));
+        case 'inpot': return void (me && r.inPot(me, m.yes));
         case 'nask': return void (me && r.ne && r.askNear(me, m.text));
         case 'near': return void (me && r.ne && r.near(me, m.n));
         case 'bet': return void (me && r.ne && r.bet(me, m.n));
@@ -834,6 +853,7 @@
           const now = Date.now(); this.tries = this.tries.filter(t => now - t < 60e3); if (this.tries.length >= 20) return err('Demasiados intentos. Espera un minuto');
           const k = norm(String(m.key || '').slice(0, 60)), p = this.packs.filter(x => x.key === k); if (!p.length) { this.tries.push(now); return err('Esa palabra clave no es'); } return r.setFam(p);
         }
+        case 'potdone': { const e = r.potDone(); return e ? err(e) : undefined; }
         case 'start': { const e = r.start(); return e ? err(e) : undefined; }
         case 'skip': if (m.gen === r.gen) r.skip(); return;
         case 'rjudge': return r.roscoJudge(m.u, m.i);
