@@ -134,7 +134,7 @@ t('dibuja y adivina: palabra secreta, trazos, puntos y equipos', () => {
   A.deepEqual(who.sort(), [0, 1]); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
   const z = party('draw', 2); z.spin(); z.play(); z.remove(z.dr.who); z.view(z.players[0].id); z.endPlay(); z.view(null, true); z.destroy();
 });
-t('la mezcla incluye los trece juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 13); A.equal(party('mix', 1).order.length, 6); });
+t('la mezcla incluye los catorce juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 14); A.equal(party('mix', 1).order.length, 6); });
 t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
   const c = cleanContent(DEFAULT_CONTENT); A.equal(c.secrets.length, DEFAULT_CONTENT.secrets.length); A.equal(new Set(c.secrets.map(q => q.cat + q.word)).size, c.secrets.length); A.match(party('spy', 2).e, /3 jugadores/);
   const run = (n = 3) => { const r = party('spy', n); r.spin(); r.play(); const G = r.sp, imp = r.P(G.who), crew = r.players.filter(p => p !== imp); return { r, G, imp, crew, w: G.word.split('/')[0] }; };
@@ -246,4 +246,15 @@ t('la ronda no se queda esperando a quien se desconectó', ctx => {
 t('cada persona tiene un personaje distinto y lo puede cambiar en la sala', () => {
   const { h, tv, r, ps } = sala('trivia', 0); for (let i = 0; i < 40; i++) A.ok(r.addPlayer('X' + i, 15)); A.equal(new Set(r.players.map(p => p.av)).size, 40); r.destroy();
   const b = sala('trivia', 2), [x, y] = b.r.players; A.notEqual(x.av, y.av); b.h.handle(b.tv, { t: 'lobby' }); b.h.handle(b.ps[0], { t: 'avatar', av: y.av }); A.notEqual(x.av, y.av); A.equal(b.ps[0].m.at(-1).t, 'error'); const free = [20, 21, 22].find(i => i !== x.av && i !== y.av); b.h.handle(b.ps[0], { t: 'avatar', av: free }); A.equal(b.r.players[0].av, free); b.h.handle(b.ps[0], { t: 'avatar', av: 99 }); A.equal(b.r.players[0].av, free); b.r.destroy();
+});
+t('casi, casi: secreto, puntos por cercanía, apuestas y preguntas en vivo', () => {
+  const D = DEFAULT_CONTENT.nums, C = cleanContent(DEFAULT_CONTENT); A.ok(D.length >= 110); A.equal(C.nums.length, D.length); A.equal(new Set(D.map(q => q.text)).size, D.length); for (const l of [1, 2, 3]) A.ok(D.filter(q => q.lv === l).length >= 30); D.filter(q => q.unit === 'año').forEach(q => A.ok(q.n > 1400 && q.n < 2027, q.text));
+  A.match(party('near', 1).e, /2 jugadores/); const r = party('near', 5), [a, b, c, d, e] = r.players, G = r.ne; A.equal(r.phase, 'nplay'); G.n = 6263;
+  r.near(a, -1); r.near(a, 1.5); r.near(a, 'x'); r.near(a, 1e12); A.deepEqual(G.says, {}); r.near(a, 6000); r.near(a, 1); A.equal(G.says[a.id], 6000); const v = JSON.stringify(r.view(b.id, true)); A.ok(!v.includes('6263') && !v.includes('6000'));
+  r.near(b, 5500); r.near(c, 8000); r.near(d, 12000); r.near(e, 6526); A.equal(r.phase, 'nshow'); A.deepEqual(r.players.map(p => p.gain), [100, 20, 0, 0, 100]); A.equal(r.view(null, true).ne.n, 6263); A.deepEqual(r.view(a.id).ne.vals.map(x => x.n), [5500, 6000, 6526, 8000, 12000]);
+  r.skip(); r.skip(); r.ne.n = 7; r.near(a, 7); r.near(b, 8); r.skip(); A.deepEqual(r.players.map(p => p.gain), [200, 0, 0, 0, 0]); r.skip(); r.skip(); r.skip(); A.equal(r.phase, 'nshow'); A.ok(r.players.every(p => p.gain === 0)); r.destroy();
+  A.match(party('near', 2, { asks: true }).e, /3 jugadores/); const s = party('near', 4, { asks: true, bets: true }), w = s.P(s.ne.who), o = s.players.filter(p => p !== w); A.equal(s.phase, 'nask'); s.askNear(o[0], '¿Cuántos?'); A.equal(s.phase, 'nask'); s.askNear(w, '¿Cuántas lagartijas?'); A.equal(s.phase, 'nplay');
+  s.near(w, 3); A.deepEqual(s.ne.says, {}); s.near(o[0], 10); s.near(o[1], 20); s.near(o[2], 90); A.equal(s.phase, 'nbet'); s.bet(o[0], 55); s.bet(w, 10); A.deepEqual(s.ne.bets, {}); s.bet(o[0], 20); s.bet(o[1], 20); s.bet(o[2], 90); A.equal(s.phase, 'nreal'); s.near(o[0], 10); A.equal(s.phase, 'nreal'); s.near(w, 22); A.equal(s.phase, 'nshow'); A.deepEqual(o.map(p => p.gain), [100, 150, 0]);
+  s.skip(); s.skip(); A.notEqual(s.ne.who, w.id); s.skip(); A.equal(s.phase, 'nplay'); A.equal(s.ne.who, null); A.ok(s.ne.text); s.skip(); s.skip(); s.skip(); s.askNear(s.P(s.ne.who), '¿Cuántos?'); s.callers().forEach((p, i) => s.near(p, 5)); A.equal(s.phase, 'nreal'); s.skip(); A.equal(s.phase, 'nshow'); A.equal(s.ne.n, null); A.ok(s.players.every(p => p.gain === 0)); s.view(null, true); s.destroy();
+  const u = cleanContent(require('../public/content.js').upgrade({ ...C, v: 10, nums: undefined, phrases: C.phrases.slice(4), traps: C.traps.slice(3) })); A.equal(u.nums.length, D.length); A.equal(u.phrases.length, C.phrases.length - 4); A.equal(u.questions.length, C.questions.length);
 });

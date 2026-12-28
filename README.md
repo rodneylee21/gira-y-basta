@@ -1,6 +1,6 @@
 # ¡Confirmen jueguitos!
 
-Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Trivia ruleta, Rosco de letras, Lluvia de palabras, 100 personas dicen, ¿Cuánto me conoces?, Dibuja y adivina, El impostor, Mentiroso, Foto misteriosa, El último en pie y Completa la frase. La pantalla grande tiene música de fondo suave, generada en el navegador (`public/music.js`). Las fotos que suben los jugadores viven solo en la memoria de la sala y nunca se guardan en disco. Cada partida elige nivel: fácil, medio, difícil o mixto.
+Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Trivia ruleta, Rosco de letras, Lluvia de palabras, 100 personas dicen, ¿Cuánto me conoces?, Dibuja y adivina, El impostor, Mentiroso, Foto misteriosa, El último en pie, Completa la frase y ¡Casi, casi! La pantalla grande tiene música de fondo suave, generada en el navegador (`public/music.js`). Las fotos que suben los jugadores viven solo en la memoria de la sala y nunca se guardan en disco. Cada partida elige nivel: fácil, medio, difícil o mixto.
 
     npm install
     ADMIN_PIN=elige-un-pin npm start     # http://localhost:3000
@@ -17,4 +17,4 @@ Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Tri
 
 Los mensajes rápidos de un grupo van en `FAMILY_1_SAYS`, separados con `|`.
 
-Las preguntas privadas de un grupo no van en este repositorio. Se guardan en variables de entorno `FAMILY_1`, `FAMILY_2`…, cada una con un JSON: `{"name", "key", "traps", "questions", "phrases", "about", "secrets", "draws"}`. En la sala, el anfitrión las activa con la palabra clave (`key`); varios grupos pueden usar la misma, y `FAMILY_KEY` pone una sola clave para todos.
+Las preguntas privadas de un grupo no van en este repositorio. Se guardan en variables de entorno `FAMILY_1`, `FAMILY_2`…, cada una con un JSON: `{"name", "key", "traps", "questions", "phrases", "about", "secrets", "draws", "nums"}`. En la sala, el anfitrión las activa con la palabra clave (`key`); varios grupos pueden usar la misma, y `FAMILY_KEY` pone una sola clave para todos.

@@ -1,11 +1,11 @@
 // Motor del juego. Es el mismo en el servidor (Node) y en la demo del navegador.
 (function (root) {
-  const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw', 'spy', 'lie', 'photo', 'last', 'joke'];
+  const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw', 'spy', 'lie', 'photo', 'last', 'joke', 'near'];
   const PICS = typeof module !== 'undefined' ? require('./pics.js').PICS : root.PICS, OURS = 'Fotos nuestras';
   // En una foto familiar basta el nombre: "María" vale por "Tía María".
   const KIN = new Set('el la los las mi mis tu un una don dona senor senora tio tia papa mama papi mami abuelo abuela abuelito abuelita primo prima hermano hermana hijo hija sobrino sobrina suegro suegra cunado cunada padrino madrina bisabuelo bisabuela nieto nieta bebe nino nina perro perra perrito perrita gato gata gatito gatita'.split(' '));
   const byName = word => word.split('/').flatMap(w => { const n = w.trim().split(/\s+/).find(x => !KIN.has(norm(x))); return n && norm(n).length > 2 ? [w, n] : [w]; }).join('/');
-  const SEEN = ['qs', 'clues', 'surveys', 'about', 'draws', 'secrets', 'lies', 'cats', 'pics', 'traps', 'phrases'];
+  const SEEN = ['qs', 'clues', 'surveys', 'about', 'draws', 'secrets', 'lies', 'cats', 'pics', 'traps', 'phrases', 'nums'];
   const SUDDEN = 10, LAG = 400; // desde la pregunta 10, si nadie falla sale el más lento; LAG perdona la demora de la red
   const sum_ = lv => { // cuentas con resultados parecidos
     const n = (a, b) => a + rnd(b - a + 1), x = lv > 1 && Math.random() < .5, a = x ? n(3, lv > 2 ? 12 : 9) : n(lv > 1 ? 15 : 6, lv > 1 ? 60 : 20), b = x ? n(6, 9) : n(lv > 1 ? 15 : 5, lv > 1 ? 39 : 15), r = x ? a * b : a + b;
@@ -43,6 +43,7 @@
     return best;
   }
 
+  const cifra = x => { const n = typeof x === 'number' ? x : typeof x === 'string' && /^\d{1,12}$/.test(x) ? +x : NaN; return Number.isInteger(n) && n >= 0 && n < 1e12 ? n : null; };
   function cleanContent(c) {
     c = c && typeof c === 'object' ? c : {};
     const arr = x => Array.isArray(x) ? x : [];
@@ -60,8 +61,10 @@
     const lies = arr(c.lies).slice(0, 2000).map(x => ({ id: id(x?.id), theme: clean(x?.theme, 22) || 'General', text: clean(x?.text, 160), answer: clean(x?.answer, 120), fakes: arr(x?.fakes).map(f => clean(f, 50)).filter(Boolean).slice(0, 6), lv: lv(x) })).filter(x => x.text && norm(x.answer.split('/')[0]) && x.fakes.length >= 3);
     const traps = arr(c.traps).slice(0, 3000).map(x => ({ id: id(x?.id), text: clean(x?.text, 120), options: arr(x?.options).slice(0, 4).map(o => clean(o, 50)), lv: lv(x) })).filter(x => x.text && x.options.length === 4 && x.options.every(Boolean));
     const phrases = arr(c.phrases).slice(0, 2000).map(x => ({ id: id(x?.id), text: clean(x?.text, 160), lv: lv(x) })).filter(x => x.text.split('___').length === 2);
+    const nums = arr(c.nums).slice(0, 2000).map(x => ({ id: id(x?.id), text: clean(x?.text, 140), n: cifra(x?.n), unit: clean(x?.unit, 20), lv: lv(x) })).filter(x => x.text && x.n !== null);
     const s = c.settings || {}, num = (k, d, a, b) => { const v = Math.round(Number(s[k])); return s[k] !== '' && s[k] != null && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
-    return { v: 10, letters, categories, questions, clues, surveys, about, draws, secrets, lies, traps, phrases, settings: {
+    return { v: 11, letters, categories, questions, clues, surveys, about, draws, secrets, lies, traps, phrases, nums, settings: {
+      nearTime: num('nearTime', 25, 10, 120), ptsNear: num('ptsNear', 100, 0, 1000),
       jokeTime: num('jokeTime', 50, 15, 180), jokeVote: num('jokeVote', 25, 10, 120), ptsJoke: num('ptsJoke', 50, 0, 500),
       lastTime: num('lastTime', 6, 3, 30), ptsLast: num('ptsLast', 200, 0, 1000),
       photoTime: num('photoTime', 40, 15, 120), ptsPhoto: num('ptsPhoto', 100, 0, 1000),
@@ -80,7 +83,7 @@
 
   /* Modo familia: preguntas privadas de un grupo. No están en el código: el servidor las lee de su configuración
      y solo entran a la sala cuando quien la dirige escribe la palabra clave. */
-  const FAM = ['questions', 'about', 'draws', 'secrets', 'traps', 'phrases'], BAG = { questions: 'qs' }, isFam = id => /^fam/.test(id);
+  const FAM = ['questions', 'about', 'draws', 'secrets', 'traps', 'phrases', 'nums'], BAG = { questions: 'qs' }, isFam = id => /^fam/.test(id);
   function cleanPack(p, n) {
     const name = clean(p?.name, 22), key = norm(p?.key); if (!name || key.length < 4) return null;
     const c = {}; for (const k of FAM) c[k] = (Array.isArray(p[k]) ? p[k] : []).map((x, i) => ({ ...x, id: `fam${n}-${k[0]}${k[1]}${i + 1}` }));
@@ -97,7 +100,7 @@
   class Room {
     constructor(code, getContent, onChange) {
       Object.assign(this, { code, fam: [], getContent: () => this.withFam(getContent()), onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
-        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), traps: new Set(), phrases: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
+        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2, asks: false, bets: false }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), traps: new Set(), phrases: new Set(), nums: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
     }
     // Saca un mensaje que no esté ya en la barra; las del grupo ocupan la mitad de los puestos (i par).
     nextSay(p, i, now) {
@@ -143,7 +146,7 @@
       this.skipAway(); this.change();
     }
     // De quién depende que siga la ronda: quien dibuja, quien responde sobre sí, quien da la pista o el impostor atrapado.
-    holder() { const ph = this.phase; return ph === 'play' && this.dr ? this.dr.who : ph === 'play' && this.mode === 'know' && this.P(this.q.who)?.choice == null ? this.q.who : ph === 'iclue' ? this.speaker() : ph === 'ilast' ? this.sp.who : null; }
+    holder() { const ph = this.phase; return ph === 'play' && this.dr ? this.dr.who : ph === 'play' && this.mode === 'know' && this.P(this.q.who)?.choice == null ? this.q.who : ph === 'iclue' ? this.speaker() : ph === 'ilast' ? this.sp.who : ph === 'nask' || ph === 'nreal' ? this.ne.who : null; }
     skipAway() {
       const id = this.holder(), g = this.gen; if (!id || this.P(id)?.on) return;
       setTimeout(() => { if (!this.dead && this.gen === g && this.holder() === id && !this.P(id)?.on) try { this.skip(); } catch (e) { console.error(e); this.lobby(); } }, this.P(id) ? AWAY : 0).unref?.();
@@ -164,6 +167,7 @@
       if (PICS.length) out.push('photo');
       if (c.traps.length) out.push('last');
       if (c.phrases.length) out.push('joke');
+      if (c.nums.length) out.push('near');
       return out;
     }
     clueLetters(c) { const has = new Set(c.clues.map(x => letterOf(x.answer))); return c.letters.filter(l => has.has(l)); }
@@ -173,6 +177,7 @@
       if ([0, 1, 2, 3].includes(m.level)) this.cfg.level = m.level;
       if ([0, 1, 2].includes(m.pics)) this.cfg.pics = m.pics;
       if (typeof m.late === 'boolean') this.cfg.late = m.late;
+      for (const k of ['asks', 'bets']) if (typeof m[k] === 'boolean') this.cfg[k] = m[k];
       if (typeof m.turns === 'boolean') this.cfg.turns = m.turns;
       if (m.rounds) this.cfg.rounds = Math.min(30, Math.max(1, parseInt(m.rounds) || 6));
       if ([0, 2, 3, 4].includes(m.teams)) { this.cfg.teams = m.teams; this.players.forEach((p, i) => p.team = m.teams ? i % m.teams : 0); }
@@ -182,7 +187,7 @@
       if (this.phase !== 'lobby' && this.phase !== 'final') return;
       const av = this.available();
       if (!this.live().length) return 'Falta al menos un jugador';
-      const need = m => ({ know: 2, draw: 2, spy: 3, lie: 3, photo: 2, last: 2, joke: 3 })[m] || 1, few = need(this.cfg.mode); if (this.live().length < few) return `Este juego necesita al menos ${few} jugadores`;
+      const need = m => ({ know: 2, draw: 2, spy: 3, lie: 3, photo: 2, last: 2, joke: 3, near: this.cfg.mode === 'near' && this.cfg.asks ? 3 : 2 })[m] || 1, few = need(this.cfg.mode); if (this.live().length < few) return `Este juego necesita al menos ${few} jugadores`;
       if (this.cfg.mode === 'photo' && this.cfg.pics === 1 && !this.photos.length) return 'Suban al menos una foto o elijan las del juego';
       if (this.onlyOurs()) this.photos.forEach(x => this.used.pics.delete(x.id));
       this.stars = {}; this.order = this.cfg.mode === 'mix' ? shuffle(av.filter(m => this.live().length >= need(m))) : av.filter(m => m === this.cfg.mode);
@@ -217,12 +222,13 @@
       if (!ok.length) return this.pend.length ? this.startGrading() : this.go('final', 0, null);
       this.mode = ok[(this.round - 1) % ok.length];
       this.players.forEach(p => { p.gain = 0; p.ans = {}; p.choice = null; p.at = 0; });
-      Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null, sv: null, dr: null, sp: null, li: null, fo: null, la: null, jo: null });
-      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(['survey', 'know', 'draw', 'spy', 'lie', 'photo', 'last', 'joke'].includes(this.mode) ? ['double'] : this.cfg.late || ['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
+      Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null, sv: null, dr: null, sp: null, li: null, fo: null, la: null, jo: null, ne: null });
+      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(['survey', 'know', 'draw', 'spy', 'lie', 'photo', 'last', 'joke', 'near'].includes(this.mode) ? ['double'] : this.cfg.late || ['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
       const wheel = (items, label) => { let l = items; if (l.length > 24) l = shuffle(l.filter(x => x !== label)).slice(0, 23).concat(label); return { items: l, target: l.indexOf(label) }; };
       if (this.mode === 'survey') return this.startSurvey(c);
       if (this.mode === 'last') return this.startLast();
       if (this.mode === 'joke') return this.startJoke(c);
+      if (this.mode === 'near') return this.startNear();
       if (this.mode === 'trivia') {
         const pool = this.leveled(c.questions), themes = [...new Set(pool.map(q => q.theme))];
         if (pool.every(q => this.used.qs.has(q.id))) pool.forEach(q => this.used.qs.delete(q.id));
@@ -310,6 +316,40 @@
       const G = this.jo, ph = this.phase, end = ph === 'jend' || ph === 'scores', nm = id => this.P(id)?.name || 'Alguien';
       return { text: G.text, mine: (me && G.says[me.id]) || null, vote: me && me.id in G.votes ? G.votes[me.id] : null, k: G.k, n: G.opts.length, win: end ? G.win : [],
         opts: ph === 'jwrite' ? [] : G.opts.map((o, i) => ph === 'jread' ? { t: i <= G.k ? o.t : '' } : { t: o.t, own: !!me && o.by.includes(me.id), ...(end ? { by: o.by.map(nm), fans: this.fans(i).map(nm) } : {}) }) };
+    }
+
+    /* ¡Casi, casi!: gana quien dé la cifra más cercana. La pregunta sale del juego o la escribe alguien de la sala,
+       que al final pone la cifra real. Con apuestas, después se elige qué cifra parece la mejor. */
+    startNear() {
+      const own = this.cfg.mode === 'near', w = own && this.cfg.asks ? this.star() : null;
+      this.ne = { who: w?.id || null, name: w?.name || null, text: '', unit: '', n: null, says: {}, bets: {}, pts: {}, won: [], bet: own && this.cfg.bets };
+      if (w) this.go('nask', 75000, this.pickNear); else this.pickNear();
+    }
+    pickNear() { const G = this.ne, q = this.fresh(this.used.nums, this.leveled(this.getContent().nums), x => x.id); Object.assign(G, { who: null, text: q.text, unit: q.unit, n: q.n }); this.openNear(); }
+    askNear(p, text) { const G = this.ne; text = clean(text, 140); if (this.phase !== 'nask' || p.id !== G.who || !norm(text)) return; G.text = text; this.openNear(); }
+    openNear() { this.go('nplay', this.s.nearTime * 1000, this.closeNear); }
+    callers() { return this.live().filter(p => p.id !== this.ne.who); }
+    near(p, n) {
+      const G = this.ne; n = cifra(n); if (n === null) return;
+      if (this.phase === 'nreal') { if (p.id === G.who) { G.n = n; this.endNear(); } return; }
+      if (this.phase !== 'nplay' || p.id === G.who || p.id in G.says) return; G.says[p.id] = n; this.change(); this.checkDone();
+    }
+    closeNear() { const G = this.ne; if (G.bet && new Set(Object.values(G.says)).size > 1) return this.go('nbet', 20000, this.truth); this.truth(); }
+    bet(p, n) { const G = this.ne; if (this.phase !== 'nbet' || p.id === G.who || p.id in G.bets || !Object.values(G.says).includes(n)) return; G.bets[p.id] = n; this.change(); this.checkDone(); }
+    truth() { const G = this.ne; if (G.who && Object.keys(G.says).length) return this.go('nreal', 240000, this.endNear); this.endNear(); }
+    endNear() {
+      const G = this.ne, l = Object.entries(G.says), k = this.s.ptsNear, off = n => Math.abs(n - G.n);
+      if (G.n !== null && l.length) { // cobran el primero, el segundo y el tercero; con poca gente, menos puestos
+        const pay = [k, Math.round(k / 2), Math.round(k / 5)].slice(0, Math.max(1, Math.min(3, l.length - 1))), best = Math.min(...l.map(x => off(x[1])));
+        l.forEach(([id, n]) => { G.pts[id] = !off(n) ? k * 2 : pay[l.filter(x => off(x[1]) < off(n)).length] || 0; });
+        G.won = Object.keys(G.bets).filter(id => off(G.bets[id]) === best);
+      }
+      this.players.forEach(p => { p.gain = (G.pts[p.id] || 0) + (G.won.includes(p.id) ? Math.round(k / 2) : 0); }); this.applyJoker(); this.go('nshow', 14000, this.scores);
+    }
+    nearView(me) {
+      const G = this.ne, ph = this.phase, end = ph === 'nshow' || ph === 'scores', x = this.joker === 'double' ? 2 : 1;
+      return { text: G.text, unit: G.unit, who: G.who, name: G.name, mine: me && me.id in G.says ? G.says[me.id] : null, bet: me && me.id in G.bets ? G.bets[me.id] : null, n: end ? G.n : null, won: end ? G.won : [],
+        vals: ph === 'nask' || ph === 'nplay' ? [] : Object.entries(G.says).filter(([id]) => this.P(id)).map(([id, n]) => ({ id, n, ...(end ? { pts: (G.pts[id] || 0) * x } : {}) })).sort((a, b) => a.n - b.n) };
     }
 
     /* El último en pie: preguntas muy rápidas con opciones parecidas. Quien falla o no contesta queda fuera. */
@@ -570,8 +610,9 @@
       this.go('play', t * 1000, this.endPlay);
     }
     filled(p) { return this.cats.filter(c => fits(p.ans[c.id] || '', this.letter)).length; }
-    isDone(p) { if (this.jo) return this.phase === 'jwrite' ? !!this.jo.says[p.id] : this.phase === 'jvote' && p.id in this.jo.votes; if (this.la) return this.phase === 'tplay' && p.id in this.la.picks; if (this.fo) return this.fo.solved.some(x => x.id === p.id); if (this.li) return this.phase === 'lwrite' ? !!this.li.lies[p.id] : this.phase === 'lvote' && p.id in this.li.votes; if (this.mode === 'rosco') { const u = this.unitOf(p); return !u || u.done; } if (this.mode === 'spy') return this.phase === 'ivote' && !!this.sp?.votes[p.id]; if (this.mode === 'draw') return !!this.dr?.solved.some(x => x.id === p.id); return this.mode === 'trivia' || this.mode === 'know' ? p.choice !== null : this.mode === 'quick' ? !!p.at : false; }
+    isDone(p) { if (this.ne) return this.phase === 'nplay' ? p.id in this.ne.says : this.phase === 'nbet' && p.id in this.ne.bets; if (this.jo) return this.phase === 'jwrite' ? !!this.jo.says[p.id] : this.phase === 'jvote' && p.id in this.jo.votes; if (this.la) return this.phase === 'tplay' && p.id in this.la.picks; if (this.fo) return this.fo.solved.some(x => x.id === p.id); if (this.li) return this.phase === 'lwrite' ? !!this.li.lies[p.id] : this.phase === 'lvote' && p.id in this.li.votes; if (this.mode === 'rosco') { const u = this.unitOf(p); return !u || u.done; } if (this.mode === 'spy') return this.phase === 'ivote' && !!this.sp?.votes[p.id]; if (this.mode === 'draw') return !!this.dr?.solved.some(x => x.id === p.id); return this.mode === 'trivia' || this.mode === 'know' ? p.choice !== null : this.mode === 'quick' ? !!p.at : false; }
     checkDone() {
+      if (this.ne) { const l = this.callers(); if (l.length && l.every(p => this.isDone(p))) { if (this.phase === 'nplay') this.closeNear(); else if (this.phase === 'nbet') this.truth(); } return; }
       if (this.jo) { const l = this.live(); if (l.length && l.every(p => this.isDone(p))) { if (this.phase === 'jwrite') this.readJokes(); else if (this.phase === 'jvote') this.endJoke(); } return; }
       if (this.la) { const l = this.alive().map(id => this.P(id)).filter(p => p.on); if (this.phase === 'tplay' && l.length && l.every(p => this.isDone(p))) this.closeLast(); return; }
       if (this.fo) { const l = this.seers(); if (this.phase === 'fguess' && l.length && l.every(p => this.isDone(p))) this.endPhoto(); return; }
@@ -678,6 +719,7 @@
       Object.assign(v, { turn: this.turn, basta: this.basta });
       if (ph === 'ready') v.wheels = this.wheels.map(w => ({ items: w.items }));
       else {
+        if (this.ne) v.ne = this.nearView(me);
         if (this.jo) v.jo = this.jokeView(me);
         if (this.la) { v.la = this.lastView(me); if (ph === 'tplay') { v.left = Math.max(0, v.left - LAG); v.total -= LAG; } }
         if (this.fo) v.fo = this.photoView(me);
@@ -768,6 +810,9 @@
         case 'lie': { const e = me && r.lie(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'joke': return void (me && r.jo && r.joke(me, m.text));
         case 'laugh': return void (me && r.jo && r.laugh(me, m.i));
+        case 'nask': return void (me && r.ne && r.askNear(me, m.text));
+        case 'near': return void (me && r.ne && r.near(me, m.n));
+        case 'bet': return void (me && r.ne && r.bet(me, m.n));
         case 'dash': return void (me && r.la && r.dash(me, m.i));
         case 'believe': return void (me && r.believe(me, m.i));
         case 'clue': { const e = me && r.clue(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }

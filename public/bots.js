@@ -36,6 +36,12 @@
       if (room.phase === 'buzz') { const t = V.units.map(solo).filter(Boolean); if (t.length) at(6000 + Math.random() * 6000, () => room.buzz(any(any(t)))); return; }
       const t = solo(V.units[room.phase === 'steal' ? V.to : V.k]); if (t) at(2500 + Math.random() * 3000, () => { const left = V.ans.filter(a => !a.open); room.say(any(t), Math.random() < .62 && left.length ? any(left).t.split('/')[0] : any(['Un elefante', 'La luna', 'Un robot', 'Pantuflas mágicas'])); }); return;
     }
+    const N = room.ne; if (N) {
+      const r = Math.random, real = N.n ?? 40, w = act.find(p => p.id === N.who);
+      if (room.phase === 'nask' && w) at(3000, () => room.askNear(w, '¿Cuántas lagartijas hago en 30 segundos?')); if (room.phase === 'nreal' && w) at(6000, () => room.near(w, 5 + Math.floor(r() * 30)));
+      if (room.phase === 'nplay') act.forEach(p => at(3000 + r() * 9000, () => room.near(p, N.unit === 'año' ? Math.min(2026, real + Math.round((r() - .5) * 60)) : Math.max(1, Math.round(real * (.5 + r()))))));
+      if (room.phase === 'nbet') act.forEach(p => at(2000 + r() * 6000, () => { const l = Object.values(N.says); room.bet(p, l[Math.floor(r() * l.length)]); })); return;
+    }
     const J = room.jo; if (J) {
       const L = ['un cuy con corbata', 'mi suegra en patines', 'tres guineos y una excusa', 'bailar cumbia sin zapatos', 'el tío que nadie invitó', 'una olla de fanesca vencida', 'llorar en el bus', 'un chisme de 1998', 'dormir con el ventilador apagado', 'pelear con una gallina', 'pedir la yapa en el banco', 'un encebollado sin pescado'];
       if (room.phase === 'jwrite') act.forEach(p => at(4000 + Math.random() * 9000, () => { const l = L.filter(x => !Object.values(J.says).includes(x)); room.joke(p, l[Math.floor(Math.random() * l.length)] || 'no sé, pero con ají'); }));
