@@ -749,7 +749,7 @@
       switch (m.t) {
         case 'config': return r.configure(m);
         case 'family': {
-          if (r.phase !== 'lobby') return; if (m.off) return r.setFam([]);
+          if (r.phase !== 'lobby') return; if (m.off) return r.setFam(r.fam.filter(p => p.name !== m.name));
           const now = Date.now(); this.tries = this.tries.filter(t => now - t < 60e3); if (this.tries.length >= 20) return err('Demasiados intentos. Espera un minuto');
           const k = norm(String(m.key || '').slice(0, 60)), p = this.packs.filter(x => x.key === k); if (!p.length) { this.tries.push(now); return err('Esa palabra clave no es'); } return r.setFam(p);
         }

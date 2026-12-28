@@ -6,8 +6,8 @@ const PORT = process.env.PORT || 3000, DATA = process.env.DATA_DIR || path.join(
 const PIN = process.env.ADMIN_PIN || String(crypto.randomInt(100000, 1000000));
 fs.mkdirSync(DATA, { recursive: true });
 let content = cleanContent(fs.existsSync(FILE) ? upgrade(JSON.parse(fs.readFileSync(FILE, 'utf8'))) : DEFAULT_CONTENT);
-// Modo familia: cada variable FAMILY_1, FAMILY_2… guarda en privado las preguntas de un grupo.
-const packs = Object.keys(process.env).filter(k => /^FAMILY_\d+$/.test(k)).sort().map(k => { try { return cleanPack(JSON.parse(process.env[k]), k.slice(7)); } catch { console.error(`${k} no se pudo leer`); return null; } }).filter(Boolean);
+// Modo familia: cada variable FAMILY_1, FAMILY_2… guarda en privado las preguntas de un grupo. FAMILY_KEY es la clave de todos.
+const packs = Object.keys(process.env).filter(k => /^FAMILY_\d+$/.test(k)).sort().map(k => { try { const p = JSON.parse(process.env[k]); return cleanPack({ ...p, key: process.env.FAMILY_KEY || p.key }, k.slice(7)); } catch { console.error(`${k} no se pudo leer`); return null; } }).filter(Boolean);
 const hub = new Hub(() => content, { bots, packs });
 setInterval(() => hub.sweep(), 600e3).unref();
 

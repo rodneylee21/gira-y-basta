@@ -213,6 +213,6 @@ t('modo familia: privado, con clave, sale seguido y no se repite entre Trivia y 
   h.handle(b, { t: 'family', key: 'piñata' }); A.equal(r.fam.length, 0); h.handle(a, { t: 'family', key: 'nada' }); A.match(a.m.at(-1).text, /no es/); A.ok(!JSON.stringify(r.getContent()).includes('Privada')); h.handle(a, { t: 'family', key: ' PIÑATA ' }); A.deepEqual(r.view(null, true).fam, ['Los Pérez']); A.ok(!JSON.stringify(r.view(null, true)).toLowerCase().includes('piñata'));
   const c = r.getContent(); for (const k of ['questions', 'about', 'draws', 'secrets', 'traps', 'phrases']) A.equal(c[k].length, base[k].length + p[k].length); A.equal(r.getContent(), c); A.ok(r.leveled(c.phrases) && (r.configure({ level: 3 }), r.leveled(c.phrases)).some(x => x.id.startsWith('fam')));
   for (let i = 0; i < 40; i++) r.fresh(r.used.traps, c.traps, x => x.id); A.ok(p.traps.every(x => r.used.qs.has(x.id) && r.used.traps.has(x.id)));
-  p.questions.forEach(x => r.used.qs.add(x.id)); r.setFam([p]); A.ok(p.questions.every(x => !r.used.qs.has(x.id))); h.handle(a, { t: 'family', off: 1 }); A.equal(r.getContent(), base);
+  p.questions.forEach(x => r.used.qs.add(x.id)); r.setFam([p]); A.ok(p.questions.every(x => !r.used.qs.has(x.id))); h.handle(a, { t: 'family', off: 1, name: 'otro' }); A.equal(r.fam.length, 1); h.handle(a, { t: 'family', off: 1, name: 'Los Pérez' }); A.equal(r.getContent(), base);
   for (let i = 0; i < 25; i++) h.handle(a, { t: 'family', key: 'mal' + i }); h.handle(a, { t: 'family', key: 'piñata' }); A.equal(r.fam.length, 0); r.destroy();
 });
