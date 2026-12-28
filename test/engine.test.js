@@ -193,6 +193,7 @@ t('el último en pie: elimina, todos fallan, muerte súbita, puntos y secreto', 
   ask(); r.dash(d, ok()); r.dash(a, ok()); r.dash(b, ok()); A.equal(r.phase, 'tplay'); r.dash(c, no()); A.deepEqual(G.ids, [a.id, b.id]);
   G.k = 9; ask(); r.dash(b, ok()); r.dash(a, ok()); A.ok(G.slow); A.deepEqual(G.lost, [a.id]); r.skip(); A.equal(r.phase, 'tend'); A.deepEqual(G.win, [b.id]); A.deepEqual(r.players.map(p => p.gain), [130, 230, 10, 10]); r.view(null, true);
   r.skip(); r.nextRound(); A.equal(r.la.ids.length, 4); r.skip(); r.skip(); r.remove(a.id); r.remove(b.id); r.remove(c.id); r.closeLast(); r.skip(); A.equal(r.phase, 'tend'); r.destroy();
+  const e = party('last', 3); for (let i = 0; i < 3; i++) { e.skip(); e.skip(); e.closeLast(); A.equal(e.la.k, i + 1); } e.skip(); A.equal(e.phase, 'tend'); A.equal(e.la.win.length, 3); e.destroy();
   const m = party('last', 3, { level: 2 }); m.skip(); m.players.forEach(p => m.setOn(p.id, false)); m.closeLast(); m.skip(); A.equal(m.phase, 'tend'); m.destroy();
   const u = cleanContent(require('../public/content.js').upgrade({ ...cleanContent(DEFAULT_CONTENT), v: 8, traps: undefined, draws: DEFAULT_CONTENT.draws.slice(5) })); A.equal(u.traps.length, D.length); A.equal(u.draws.length, DEFAULT_CONTENT.draws.length - 5);
 });

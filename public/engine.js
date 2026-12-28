@@ -245,7 +245,7 @@
     }
 
     /* El último en pie: preguntas muy rápidas con opciones parecidas. Quien falla o no contesta queda fuera. */
-    startLast() { this.la = { ids: this.live().map(p => p.id), k: 0, q: null, picks: {}, lost: [], all: false, slow: false, hits: {}, last: [], win: [] }; this.go('tintro', 6000, this.askLast); }
+    startLast() { this.la = { ids: this.live().map(p => p.id), k: 0, q: null, picks: {}, lost: [], all: false, alls: 0, slow: false, hits: {}, last: [], win: [] }; this.go('tintro', 6000, this.askLast); }
     alive() { return this.la.ids.filter(id => this.P(id)); }
     askLast() {
       const G = this.la, c = this.getContent(), want = this.cfg.level || Math.min(3, 1 + Math.floor(G.k / 2)); G.k++; // si no se eligió nivel, sube cada dos preguntas
@@ -257,12 +257,12 @@
     closeLast() {
       const G = this.la, up = this.alive(), order = Object.keys(G.picks), good = id => G.picks[id] === G.q.correct;
       this.players.forEach(p => { if (good(p.id)) G.hits[p.id] = (G.hits[p.id] || 0) + 1; });
-      let lost = up.filter(id => !good(id)); G.all = lost.length === up.length; if (G.all) lost = []; // si fallan todos, siguen todos
+      let lost = up.filter(id => !good(id)); G.all = lost.length === up.length; G.alls = G.all ? G.alls + 1 : 0; if (G.all) lost = []; // si fallan todos, siguen todos; a la tercera seguida, empate
       else if (!lost.length && up.length > 1 && G.k >= SUDDEN) { lost = [order.filter(id => up.includes(id)).at(-1)]; G.slow = true; }
       if (lost.length) G.last = lost; G.lost = lost; G.ids = up.filter(id => !lost.includes(id)); this.go('tout', 4200, this.afterLast);
     }
     afterLast() {
-      const G = this.la, up = this.alive(); if (up.length > 1 && G.k < 25 && up.some(id => this.P(id).on)) return this.askLast();
+      const G = this.la, up = this.alive(); if (up.length > 1 && G.alls < 3 && G.k < 25 && up.some(id => this.P(id).on)) return this.askLast();
       G.win = up; const n = this.s.ptsLast;
       this.players.forEach(p => { p.gain = (G.hits[p.id] || 0) * 10 + (up.includes(p.id) ? n : G.last.includes(p.id) ? Math.round(n / 2) : 0); }); this.applyJoker(); this.go('tend', 8000, this.scores);
     }
