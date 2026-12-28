@@ -91,6 +91,7 @@
   // Mensajes rápidos que salen como burbujas. A cada jugador le tocan seis distintos y van cambiando.
   const SAYS = 'Jajaja|¡Eso!|¡Uy!|¡Trampa!|¡Dale!|GG|¡Achachay!|¡Arrarray!|¡Atatay!|¡Ayayay!|¡Chuta!|¡De ley!|Simón|Nanai|¡Habla serio!|Fresco nomás|Bacán|¡Qué fue, ve!|Ya fue|¡No sea malito!|Ni a bala|Puro cuento|¡Qué lámpara!|¡Ñeque!|¡Pilas!|Ya mismo|¡Qué palo!|¡Salado!|A llorar al río|¡Robo!|¡Que revisen el VAR!|¡Otra, otra!|¡Pésimo!|¡La plena!|¡Qué bestia!|Chuchaqui estás|¡Qué chistoso!|¡Copión!|¡Achará!|¡Muévete, guambra!|¡Suerte de novato!|Ahora sí me pico|¡Vamos, carajo!|Bien hecho por sapo|¡Qué sapada!|¡Toma, toma!|Me quiero ir|¡Mamáaa!|¡Qué chimba!|Vas a ver|¡Yapa, yapa!|Confirme|¡Qué nervios!|¡Ay, bendito!'.split('|');
 
+  const AVS = 40; // cuántos personajes hay (avatars.js)
   const AWAY = 8000, NOHOST = 60e3; // cuánto se espera a quien tiene el turno, o a quien dirige, si se desconecta
 
   class Room {
@@ -122,9 +123,12 @@
       if (this.players.length >= 40) return null;
       const base = clean(name, 14) || 'Jugador'; let n = base, i = 2;
       while (this.players.some(p => p.name.toLowerCase() === n.toLowerCase())) n = base.slice(0, 12) + ' ' + i++;
-      const p = { id: uid(8), name: n, av: Math.abs(parseInt(av) || 0) % 12, team: this.smallTeam(), score: 0, gain: 0, on: true, bot, ans: {}, choice: null, at: 0 };
+      const p = { id: uid(8), name: n, av: this.freeAv(Math.abs(parseInt(av) || 0) % AVS), team: this.smallTeam(), score: 0, gain: 0, on: true, bot, ans: {}, choice: null, at: 0 };
       this.players.push(p); this.change(); return p;
     }
+    // Un personaje por persona: si ya lo tienen, le toca otro libre.
+    freeAv(av) { const has = new Set(this.players.map(p => p.av)); if (!has.has(av)) return av; const free = Array.from({ length: AVS }, (_, i) => i).filter(i => !has.has(i)); return free.length ? pick(free.some(i => i > 11) ? free.filter(i => i > 11) : free) : av; }
+    setAv(p, av) { if (this.phase !== 'lobby' || !Number.isInteger(av) || av < 0 || av >= AVS || p.av === av) return; if (this.players.some(x => x.av === av)) return 'Ese personaje ya lo tiene otra persona'; p.av = av; this.change(); }
     smallTeam() {
       if (!this.cfg.teams) return 0;
       const c = Array(this.cfg.teams).fill(0); this.players.forEach(p => c[p.team]++); return c.indexOf(Math.min(...c));
@@ -773,6 +777,7 @@
         case 'rosco': if (me) r.rosco(me, m); return;
         case 'vote': return void r.vote(me, m.pid);
         case 'team': if (me && r.phase === 'lobby' && r.cfg.teams) { me.team = (me.team + 1) % r.cfg.teams; r.change(); } return;
+        case 'avatar': { const e = me && r.setAv(me, m.av); if (e) return err(e); const s = me && r.tokens.get(c.token); if (s) s.av = me.av; return; }
         case 'sticker': { const n = Date.now(); if (!me || n - (c.st || 0) < 700 || typeof m.text !== 'string') return; const l = r.bar(me), i = l.indexOf(m.text); if (i < 0) return;
           c.st = n; r.conns.forEach(x => x.send({ t: 'sticker', pid: me.id, text: l[i] })); l[i] = r.nextSay(me, i, l); return c.send({ t: 'says', l }); }
       }
@@ -789,12 +794,12 @@
         case 'rjudge': return r.roscoJudge(m.u, m.i);
         case 'judge': return r.judge(m.pid);
         case 'lobby': return r.lobby();
-        case 'bot': if (this.bots && r.phase === 'lobby') r.addPlayer(pick(['Lucía', 'Mateo', 'Sofi', 'Beto', 'Caro', 'Nico', 'Vale', 'Tito']), rnd(12), true); return;
+        case 'bot': if (this.bots && r.phase === 'lobby') r.addPlayer(pick(['Lucía', 'Mateo', 'Sofi', 'Beto', 'Caro', 'Nico', 'Vale', 'Tito']), 12 + rnd(AVS - 12), true); return;
         case 'kick': { const x = r.P(m.pid); if (!x || x.id === c.pid) return; r.tokens.forEach((s, k) => { if (s.pid === x.id) r.tokens.delete(k); });
           [...r.conns].filter(k => k.pid === x.id).forEach(k => { r.conns.delete(k); k.room = null; k.send({ t: 'gone', text: 'El anfitrión te sacó de la sala' }); }); return r.remove(x.id); }
       }
     }
   }
-  const api = { Room, Hub, cleanContent, cleanPack, fits, norm, letterOf, matches, findAnswer, uid, SPIN_MS };
+  const api = { Room, Hub, cleanContent, cleanPack, fits, norm, letterOf, matches, findAnswer, uid, SPIN_MS, AVS };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);

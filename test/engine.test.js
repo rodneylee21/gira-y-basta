@@ -243,3 +243,7 @@ t('la ronda no se queda esperando a quien se desconectó', ctx => {
   { const { h, r, ps } = sala('spy'); while (r.phase !== 'iclue') r.next(); const k = r.sp.k; h.close(ps.find(c => c.pid === r.speaker())); tick(8100); A.equal(r.sp.k, k + 1); r.destroy(); }
   { const { h, r, ps } = sala('know'); r.cfg.late = false; r.next(); r.next(); const g = r.gen; r.next(); A.equal(r.phase, 'play'); A.ok(r.gen > g && r.q.extra); const w = ps.find(c => c.pid === r.q.who); h.handle(w, { t: 'submit', choice: 1 }); r.next(); A.equal(r.phase, 'reveal'); A.equal(r.q.correct, 1); r.destroy(); }
 });
+t('cada persona tiene un personaje distinto y lo puede cambiar en la sala', () => {
+  const { h, tv, r, ps } = sala('trivia', 0); for (let i = 0; i < 40; i++) A.ok(r.addPlayer('X' + i, 15)); A.equal(new Set(r.players.map(p => p.av)).size, 40); r.destroy();
+  const b = sala('trivia', 2), [x, y] = b.r.players; A.notEqual(x.av, y.av); b.h.handle(b.tv, { t: 'lobby' }); b.h.handle(b.ps[0], { t: 'avatar', av: y.av }); A.notEqual(x.av, y.av); A.equal(b.ps[0].m.at(-1).t, 'error'); const free = [20, 21, 22].find(i => i !== x.av && i !== y.av); b.h.handle(b.ps[0], { t: 'avatar', av: free }); A.equal(b.r.players[0].av, free); b.h.handle(b.ps[0], { t: 'avatar', av: 99 }); A.equal(b.r.players[0].av, free); b.r.destroy();
+});
