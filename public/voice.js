@@ -24,7 +24,7 @@
   function say(text) {
     if (dead) return; stop(); const v = pickVoice(), n = turn; if (v === null) { dead = true; return; } // hay voces, pero ninguna en español
     setTimeout(() => { // tras cancelar, algunos navegadores necesitan un respiro
-      if (n !== turn) return; const u = new root.SpeechSynthesisUtterance(text.replace(/\p{Extended_Pictographic}/gu, '')); u.lang = v?.lang || 'es-MX'; if (v) u.voice = v; u.rate = 1;
+      if (n !== turn) return; const u = new root.SpeechSynthesisUtterance(text.replace(/\p{Extended_Pictographic}/gu, '')); u.lang = v?.lang || 'es-MX'; if (v) u.voice = v; u.rate = 1.2;
       u.onstart = () => n === turn && onTalk(true); u.onend = () => n === turn && onTalk(false);
       u.onerror = e => { if (n === turn) onTalk(false); if (['language-unavailable', 'voice-unavailable', 'synthesis-unavailable'].includes(e.error)) dead = true; }; syn.speak(u);
     }, 80);
