@@ -134,7 +134,7 @@ t('dibuja y adivina: palabra secreta, trazos, puntos y equipos', () => {
   A.deepEqual(who.sort(), [0, 1]); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
   const z = party('draw', 2); z.spin(); z.play(); z.remove(z.dr.who); z.view(z.players[0].id); z.endPlay(); z.view(null, true); z.destroy();
 });
-t('la mezcla incluye los nueve juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 9); A.equal(party('mix', 1).order.length, 6); });
+t('la mezcla incluye los diez juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 10); A.equal(party('mix', 1).order.length, 6); });
 t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
   const c = cleanContent(DEFAULT_CONTENT); A.equal(c.secrets.length, DEFAULT_CONTENT.secrets.length); A.equal(new Set(c.secrets.map(q => q.cat + q.word)).size, c.secrets.length); A.match(party('spy', 2).e, /3 jugadores/);
   const run = (n = 3) => { const r = party('spy', n); r.spin(); r.play(); const G = r.sp, imp = r.P(G.who), crew = r.players.filter(p => p !== imp); return { r, G, imp, crew, w: G.word.split('/')[0] }; };
@@ -154,4 +154,13 @@ t('resultados al final: sin revelar nada durante las rondas y con los mismos pun
   if (q.phase === 'gintro') q.skip(); for (const w of words) { A.equal(q.phase, 'review'); const v = q.view(q.players[1].id); A.equal(v.review.rows[0].text, w); A.ok(w.startsWith(v.letter)); q.skip(); } A.equal(q.phase, 'final'); A.ok(q.players[0].score > 0); q.destroy();
   const s = party('rosco', 2, { late: true, turns: false }); s.spin(); s.play(); const p = s.players[0], u = s.unitOf(p), k = u.cur; s.rosco(p, { i: k, text: u.qs[k].answer.split('/')[0] }); const V = s.view(p.id).ros; A.deepEqual([V.units[0].st[k], V.last.sent, 'answer' in V.last], [3, true, false]); s.endPlay(); A.equal(s.phase, 'saved'); s.destroy();
   const m = party('mix', 4, { late: true, rounds: 9 }); let n = 0; while (m.phase !== 'final' && n++ < 400) { m.players.forEach(x => m.view(x.id)); m.view(null, true); m.phase === 'closing' ? m.next() : m.skip(); } A.equal(m.phase, 'final'); A.equal(m.round, 9); m.destroy();
+});
+t('mentiroso: verdad oculta, mentiras repetidas, votos y puntos', () => {
+  const { findAnswer, norm } = require('../public/engine.js'), c = cleanContent(DEFAULT_CONTENT), bad = []; A.equal(c.lies.length, DEFAULT_CONTENT.lies.length); A.equal(new Set(c.lies.map(q => q.text)).size, c.lies.length);
+  c.lies.forEach(q => { if (q.text.split('___').length !== 2 || new Set(q.fakes.map(norm)).size !== 3) bad.push(q.text); q.fakes.forEach(f => { if (findAnswer(f, [{ t: q.answer }]) === 0) bad.push(q.text + ' > ' + f); }); }); A.deepEqual(bad, []); for (const l of [1, 2, 3]) A.ok(c.lies.filter(q => q.lv === l).length >= 12);
+  const r = party('lie', 4), [a, b, d, e] = r.players; r.spin(); r.play(); const G = r.li, w = G.answer.split('/')[0]; A.equal(r.phase, 'lwrite'); A.ok(!JSON.stringify(r.view(a.id, true).li).includes(JSON.stringify(w)));
+  A.match(r.lie(a, w), /verdad/); A.deepEqual(G.lies, {}); r.lie(a, 'zanahoria voladora.'); r.lie(a, 'otra'); A.equal(G.lies[a.id], 'Zanahoria voladora'); r.lie(b, 'ZANAHORIA voladora'); r.lie(d, 'patineta lunar'); A.equal(r.phase, 'lwrite'); r.setOn(e.id, false); A.equal(r.phase, 'lvote'); r.setOn(e.id, true);
+  A.equal(G.opts.length, 4); const v = r.view(a.id).li; A.ok(v.opts.every(o => !('ok' in o) && !('by' in o))); const i = G.opts.findIndex(o => o.by.includes(a.id)), t = G.opts.findIndex(o => o.ok), j = G.opts.findIndex(o => o.by.includes(d.id)); A.deepEqual(G.opts[i].by, [a.id, b.id]); A.ok(v.opts[i].own);
+  r.believe(a, i); r.believe(a, 99); r.believe(a, 1.5); A.deepEqual(G.votes, {}); r.believe(a, t); r.believe(b, j); r.believe(d, i); r.believe(e, i); A.equal(r.phase, 'lshow'); A.equal(G.steps[0], j); A.ok(!r.view(a.id).li.opts.some(o => o.ok)); r.skip(); A.equal(G.steps[1], i); r.view(null, true); r.skip(); A.equal(r.phase, 'lend'); A.deepEqual(r.players.map(p => p.gain), [200, 100, 50, 0]); A.ok(r.view(null, true).li.opts[t].ok); r.scores(); r.nextRound(); A.equal(r.phase, 'ready'); r.destroy();
+  const s = party('lie', 3); s.spin(); s.play(); s.openVote(); A.equal(s.li.opts.length, 4); s.closeVote(); A.equal(s.phase, 'lend'); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
 });

@@ -36,6 +36,11 @@
       if (room.phase === 'buzz') { const t = V.units.map(solo).filter(Boolean); if (t.length) at(6000 + Math.random() * 6000, () => room.buzz(any(any(t)))); return; }
       const t = solo(V.units[room.phase === 'steal' ? V.to : V.k]); if (t) at(2500 + Math.random() * 3000, () => { const left = V.ans.filter(a => !a.open); room.say(any(t), Math.random() < .62 && left.length ? any(left).t.split('/')[0] : any(['Un elefante', 'La luna', 'Un robot', 'Pantuflas mágicas'])); }); return;
     }
+    const M = room.li; if (M) {
+      const any = a => a[Math.floor(Math.random() * a.length)];
+      if (room.phase === 'lwrite') act.forEach((p, i) => at(4000 + Math.random() * 9000, () => { const used = Object.values(M.lies), l = M.fakes.filter(f => !used.some(u => u.toLowerCase() === f.toLowerCase())); room.lie(p, l.length ? any(l) : any(['Nadie lo sabe', 'Algo muy raro', 'Un secreto']) + ' ' + (i + 1)); }));
+      if (room.phase === 'lvote') act.forEach(p => at(3000 + Math.random() * 7000, () => { const o = M.opts.map((x, i) => i).filter(i => !M.opts[i].by.includes(p.id)), ok = M.opts.findIndex(x => x.ok); room.believe(p, Math.random() < .3 ? ok : any(o)); })); return;
+    }
     const G = room.sp; if (G) {
       const any = a => a[Math.floor(Math.random() * a.length)];
       if (room.phase === 'iclue' && room.P(room.speaker())?.bot) { const l = (HINTS[G.cat] || 'Me gusta,Es conocido,Lo he visto,Me recuerda a mi familia,Depende del día,Hay de varios tipos').split(',').filter(x => !G.clues.some(y => y.text === x)); at(2500 + Math.random() * 3000, () => room.clue(room.P(room.speaker()), any(l.length ? l : ['Difícil de explicar ' + G.k]))); }
