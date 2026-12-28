@@ -134,7 +134,7 @@ t('dibuja y adivina: palabra secreta, trazos, puntos y equipos', () => {
   A.deepEqual(who.sort(), [0, 1]); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
   const z = party('draw', 2); z.spin(); z.play(); z.remove(z.dr.who); z.view(z.players[0].id); z.endPlay(); z.view(null, true); z.destroy();
 });
-t('la mezcla incluye los once juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 11); A.equal(party('mix', 1).order.length, 6); });
+t('la mezcla incluye los doce juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 12); A.equal(party('mix', 1).order.length, 6); });
 t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
   const c = cleanContent(DEFAULT_CONTENT); A.equal(c.secrets.length, DEFAULT_CONTENT.secrets.length); A.equal(new Set(c.secrets.map(q => q.cat + q.word)).size, c.secrets.length); A.match(party('spy', 2).e, /3 jugadores/);
   const run = (n = 3) => { const r = party('spy', n); r.spin(); r.play(); const G = r.sp, imp = r.P(G.who), crew = r.players.filter(p => p !== imp); return { r, G, imp, crew, w: G.word.split('/')[0] }; };
@@ -183,4 +183,16 @@ t('contenido sin repetidos, con mucho del Ecuador, y memoria de lo que ya salió
   const h = new Hub(() => c), m = [], conn = { send: o => m.push(o) }, bad = '<x> ' + 'z'.repeat(40), qs = c.questions.slice(1).map(q => q.id).join(' ');
   h.handle(conn, { t: 'create', seen: { qs: qs + ' ' + bad, clues: 7, otro: 'x' } }); const r = h.rooms.get(m[0].code); A.equal(r.used.qs.size, 527); r.addPlayer('Ana', 0); r.configure({ mode: 'trivia', rounds: 3 }); r.start(); A.equal(r.q.text, c.questions[0].text);
   h.handle(conn, { t: 'seen' }); const s = m.at(-1); A.equal(s.t, 'seen'); A.equal(s.u.qs.split(' ').length, 528); A.ok(JSON.stringify({ t: 'create', seen: Object.fromEntries(Object.entries(key).map(([k]) => [k, c[k].map(x => x.id).join(' ')])) }).length < 16000); r.destroy();
+});
+t('el último en pie: elimina, todos fallan, muerte súbita, puntos y secreto', () => {
+  const D = DEFAULT_CONTENT.traps; A.ok(D.length >= 160); A.equal(new Set(D.map(q => q.text + q.options[0])).size, D.length); D.forEach(q => A.equal(new Set(q.options).size, 4, q.text)); A.equal(cleanContent(DEFAULT_CONTENT).traps.length, D.length);
+  A.match(party('last', 1).e, /2 jugadores/); const r = party('last', 4, { rounds: 3 }), [a, b, c, d] = r.players, G = r.la, ok = () => G.q.correct, no = () => (G.q.correct + 1) % 4; A.equal(r.phase, 'tintro');
+  const ask = () => { r.skip(); A.equal(r.phase, 'tread'); A.deepEqual(r.view(a.id, true).la.options, []); r.dash(a, 0); A.deepEqual(G.picks, {}); r.skip(); A.equal(r.phase, 'tplay'); const v = r.view(a.id, true); A.equal(v.la.correct, null); A.equal(v.total, 6000); A.ok(v.left <= 6000); };
+  ask(); r.players.forEach(p => r.dash(p, no())); A.equal(r.phase, 'tout'); A.ok(G.all); A.equal(G.ids.length, 4); // fallan todos: siguen todos
+  ask(); r.dash(a, ok()); r.dash(a, no()); A.equal(G.picks[a.id], ok()); r.dash(b, ok()); r.dash(c, ok()); r.skip(); A.deepEqual(G.lost, [d.id]); // d no contestó
+  ask(); r.dash(d, ok()); r.dash(a, ok()); r.dash(b, ok()); A.equal(r.phase, 'tplay'); r.dash(c, no()); A.deepEqual(G.ids, [a.id, b.id]);
+  G.k = 9; ask(); r.dash(b, ok()); r.dash(a, ok()); A.ok(G.slow); A.deepEqual(G.lost, [a.id]); r.skip(); A.equal(r.phase, 'tend'); A.deepEqual(G.win, [b.id]); A.deepEqual(r.players.map(p => p.gain), [130, 230, 10, 10]); r.view(null, true);
+  r.skip(); r.nextRound(); A.equal(r.la.ids.length, 4); r.skip(); r.skip(); r.remove(a.id); r.remove(b.id); r.remove(c.id); r.closeLast(); r.skip(); A.equal(r.phase, 'tend'); r.destroy();
+  const m = party('last', 3, { level: 2 }); m.skip(); m.players.forEach(p => m.setOn(p.id, false)); m.closeLast(); m.skip(); A.equal(m.phase, 'tend'); m.destroy();
+  const u = cleanContent(require('../public/content.js').upgrade({ ...cleanContent(DEFAULT_CONTENT), v: 8, traps: undefined, draws: DEFAULT_CONTENT.draws.slice(5) })); A.equal(u.traps.length, D.length); A.equal(u.draws.length, DEFAULT_CONTENT.draws.length - 5);
 });
