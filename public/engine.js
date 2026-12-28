@@ -91,6 +91,8 @@
   // Mensajes rápidos que salen como burbujas. A cada jugador le tocan seis distintos y van cambiando.
   const SAYS = 'Jajaja|¡Eso!|¡Uy!|¡Trampa!|¡Dale!|GG|¡Achachay!|¡Arrarray!|¡Atatay!|¡Ayayay!|¡Chuta!|¡De ley!|Simón|Nanai|¡Habla serio!|Fresco nomás|Bacán|¡Qué fue, ve!|Ya fue|¡No sea malito!|Ni a bala|Puro cuento|¡Qué lámpara!|¡Ñeque!|¡Pilas!|Ya mismo|¡Qué palo!|¡Salado!|A llorar al río|¡Robo!|¡Que revisen el VAR!|¡Otra, otra!|¡Pésimo!|¡La plena!|¡Qué bestia!|Chuchaqui estás|¡Qué chistoso!|¡Copión!|¡Achará!|¡Muévete, guambra!|¡Suerte de novato!|Ahora sí me pico|¡Vamos, carajo!|Bien hecho por sapo|¡Qué sapada!|¡Toma, toma!|Me quiero ir|¡Mamáaa!|¡Qué chimba!|Vas a ver|¡Yapa, yapa!|Confirme|¡Qué nervios!|¡Ay, bendito!'.split('|');
 
+  const AWAY = 8000, NOHOST = 60e3; // cuánto se espera a quien tiene el turno, o a quien dirige, si se desconecta
+
   class Room {
     constructor(code, getContent, onChange) {
       Object.assign(this, { code, fam: [], getContent: () => this.withFam(getContent()), onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
@@ -127,14 +129,20 @@
       if (!this.cfg.teams) return 0;
       const c = Array(this.cfg.teams).fill(0); this.players.forEach(p => c[p.team]++); return c.indexOf(Math.min(...c));
     }
-    remove(id) { this.photos = this.photos.filter(x => x.by !== id); this.players = this.players.filter(p => p.id !== id); if (this.turn === id) this.turn = this.live()[0]?.id; this.checkDone(); this.change(); }
-    setOn(id, on) { const p = this.P(id); if (p) { p.on = on; if (!on) this.checkDone(); if (on && this.paused) { this.paused = false; return this.go('scores', 4000, this.nextRound); } this.change(); } }
+    remove(id) { this.photos = this.photos.filter(x => x.by !== id); this.players = this.players.filter(p => p.id !== id); if (this.turn === id) this.turn = this.live()[0]?.id; this.checkDone(); this.skipAway(); this.change(); }
+    setOn(id, on) { const p = this.P(id); if (p) { p.on = on; if (!on) { this.checkDone(); this.skipAway(); } if (on && this.paused) { this.paused = false; return this.go('scores', 4000, this.nextRound); } this.change(); } }
     change() { this.touched = Date.now(); this.onChange(this); }
     go(phase, ms, next) {
       clearTimeout(this.timer); this.oks.clear(); this.phase = phase; this.total = ms; this.deadline = ms ? Date.now() + ms : 0; this.next = next; this.gen++;
       if (ms) { this.timer = setTimeout(() => { try { next.call(this); } catch (e) { console.error(e); this.lobby(); } }, ms); // un error en una sala no tumba a las demás
         this.timer.unref?.(); }
-      this.change();
+      this.skipAway(); this.change();
+    }
+    // De quién depende que siga la ronda: quien dibuja, quien responde sobre sí, quien da la pista o el impostor atrapado.
+    holder() { const ph = this.phase; return ph === 'play' && this.dr ? this.dr.who : ph === 'play' && this.mode === 'know' && this.P(this.q.who)?.choice == null ? this.q.who : ph === 'iclue' ? this.speaker() : ph === 'ilast' ? this.sp.who : null; }
+    skipAway() {
+      const id = this.holder(), g = this.gen; if (!id || this.P(id)?.on) return;
+      setTimeout(() => { if (!this.dead && this.gen === g && this.holder() === id && !this.P(id)?.on) try { this.skip(); } catch (e) { console.error(e); this.lobby(); } }, this.P(id) ? AWAY : 0).unref?.();
     }
     destroy() { clearTimeout(this.timer); this.dead = true; }
 
@@ -565,7 +573,8 @@
       if (this.fo) { const l = this.seers(); if (this.phase === 'fguess' && l.length && l.every(p => this.isDone(p))) this.endPhoto(); return; }
       if (this.li) { const l = this.live(); if (l.length && l.every(p => this.isDone(p))) { if (this.phase === 'lwrite') this.openVote(); else if (this.phase === 'lvote') this.closeVote(); } return; }
       if (this.mode === 'spy') { const l = this.live().filter(p => this.inSpy(p)); if (this.phase === 'ivote' && l.length && l.every(p => this.sp.votes[p.id])) this.endVotes(); return; }
-      if (['rain', 'survey', 'draw'].includes(this.mode)) return;
+      if (this.mode === 'draw') { const l = this.phase === 'play' ? this.guessers() : []; if (l.length && l.every(p => this.isDone(p))) this.endPlay(); return; }
+      if (['rain', 'survey'].includes(this.mode)) return;
       if (this.phase === 'play' && this.mode === 'rosco') { const R = this.ros; if (R.turns ? R.units[R.k].done : this.live().length && this.live().every(p => this.isDone(p))) this.endPlay(); return; }
       if (this.phase === 'play' && this.mode !== 'classic') { const l = this.live(); if (l.length && l.every(p => this.isDone(p))) this.endPlay(); } }
     draft(p, ans) {
@@ -597,6 +606,7 @@
         return this.cfg.late ? this.saveRound() : this.go('rreview', this.s.reviewTime * 2000, this.endRosco);
       }
       if (this.dr) return this.endDraw();
+      if (this.mode === 'know' && !this.q.extra && this.P(this.q.who)?.on && this.P(this.q.who).choice === null) { this.q.extra = true; return this.go('play', 10000, this.endPlay); } // un último chance para el protagonista
       if (this.mode === 'know') return this.cfg.late ? this.saveRound() : this.endKnow();
       if (this.mode === 'trivia') return this.cfg.late ? this.saveRound() : this.endTrivia();
       // Una pausa breve deja llegar lo último que se escribió antes de que acabara el tiempo.
@@ -645,7 +655,7 @@
       this.players.forEach(p => p.score += p.gain);
     }
     scores() { if (this.grading) return this.nextGrade(); if (this.cfg.late) return this.nextRound(); this.go('scores', 8000, this.nextRound); }
-    skip() { if (this.next && this.phase !== 'closing' && this.phase !== 'lobby') this.next(); }
+    skip() { if (this.next && this.phase !== 'closing' && this.phase !== 'lobby') { if (this.mode === 'know' && this.q) this.q.extra = true; this.next(); } }
     lobby() { this.paused = false; this.players = this.players.filter(p => p.on); this.go('lobby', 0, null); }
 
     view(pid, host) {
@@ -670,7 +680,7 @@
         if (this.li) v.li = this.lieView(me);
         if (this.sp) v.sp = this.spyView(me);
         if (this.dr) v.dr = this.drawView(me);
-        if (this.mode === 'know') v.star = { id: this.q.who, name: this.q.name };
+        if (this.mode === 'know') v.star = { id: this.q.who, name: this.q.name, extra: ph === 'play' && !!this.q.extra };
         Object.assign(v, { wheels: ph === 'spin' ? this.wheels : null, joker: this.joker, letter: this.letter, cats: this.cats.map(c => ({ id: c.id, name: c.name })), theme: this.q?.theme, lv: this.q?.lv });
         if (showQ) { v.q = { text: this.q.text, options: this.q.options }; if (ph !== 'play') { if (this.mode === 'know') v.q.picks = this.players.filter(p => p.choice !== null && p.id !== this.q.who).map(p => [p.id, p.choice]); v.q.correct = this.q.correct; v.q.counts = [0, 1, 2, 3].map(i => this.players.filter(p => p.choice === i).length); } }
         if (me) { v.ans = me.ans; v.choice = me.choice; v.sent = !!me.at; }
@@ -696,31 +706,41 @@
     attach(c, room, pid, host, token) {
       if (c.room) this.close(c);
       Object.assign(c, { room, pid, host, token }); room.conns.add(c); if (pid) room.setOn(pid, true);
-      c.send({ t: 'joined', code: room.code, token }); this.push(room);
+      c.send({ t: 'joined', code: room.code, token }); this.promote(room); this.push(room);
+    }
+    // Si se fue quien dirigía, sigue dirigiendo la primera persona conectada.
+    promote(r) {
+      if (r.dead || r.wait || [...r.conns].some(x => x.host)) return; const p = r.live().find(p => !p.bot && [...r.conns].some(x => x.pid === p.id)); if (!p) return;
+      r.conns.forEach(x => { if (x.pid !== p.id) return; x.host = true; const s = r.tokens.get(x.token); if (s) s.host = true; x.send({ t: 'error', text: 'Ahora tú diriges el juego' }); }); this.push(r);
     }
     close(c) {
       const r = c.room; if (!r) return; r.conns.delete(c); c.room = null;
       if (c.pid && ![...r.conns].some(x => x.pid === c.pid)) r.setOn(c.pid, false);
+      if (c.host && ![...r.conns].some(x => x.host)) { clearTimeout(r.wait); r.wait = setTimeout(() => { r.wait = null; this.promote(r); }, NOHOST); r.wait.unref?.(); }
     }
     sweep(ms = 2 * 3600e3) { for (const [k, r] of this.rooms) if (!r.conns.size && Date.now() - r.touched > ms) { r.destroy(); this.rooms.delete(k); } }
     handle(c, m) {
       if (!m || typeof m !== 'object') return;
       const err = text => c.send({ t: 'error', text });
       if (m.t === 'create') {
+        if (c.room) return; // doble toque
         const r = this.create(); if (!r) return err('No hay salas libres. Intenta en un rato');
-        const p = m.play ? r.addPlayer(m.name, m.av) : null, tk = uid(24); r.tokens.set(tk, { pid: p?.id, host: true }); r.remember(m.seen);
+        const p = m.play ? r.addPlayer(m.name, m.av) : null, tk = uid(24); r.tokens.set(tk, { pid: p?.id, host: true, name: p?.name, av: p?.av }); r.remember(m.seen);
         return this.attach(c, r, p?.id, true, tk);
       }
       if (m.t === 'join' || m.t === 'rejoin') {
         const r = this.rooms.get(String(m.code || '').toUpperCase().trim());
         if (!r) return m.t === 'rejoin' ? c.send({ t: 'gone' }) : err('No encontramos esa sala. Revisa el código');
-        if (m.t === 'rejoin') { const s = r.tokens.get(m.token); if (!s || (s.pid && !r.P(s.pid) && !s.host)) return c.send({ t: 'gone' }); return this.attach(c, r, r.P(s.pid) ? s.pid : undefined, s.host, m.token); }
+        if (m.t === 'rejoin') { const s = r.tokens.get(m.token); if (!s) return c.send({ t: 'gone' });
+          if (s.pid && !r.P(s.pid)) { const p = r.addPlayer(s.name, s.av); if (p) p.id = s.pid; else if (!s.host) return c.send({ t: 'gone' }); } // se durmió su celular entre partidas: recupera su puesto
+          return this.attach(c, r, r.P(s.pid) ? s.pid : undefined, s.host, m.token); }
+        if (c.room === r && c.pid) return; // doble toque
         const p = r.addPlayer(m.name, m.av); if (!p) return err('La sala está llena');
-        const tk = uid(24); r.tokens.set(tk, { pid: p.id, host: false }); return this.attach(c, r, p.id, false, tk);
+        const tk = uid(24); r.tokens.set(tk, { pid: p.id, host: false, name: p.name, av: p.av }); return this.attach(c, r, p.id, false, tk);
       }
       const r = c.room; if (!r) return; const me = r.P(c.pid);
       switch (m.t) {
-        case 'leave': { const id = c.pid; this.close(c); if (id) { r.tokens.forEach((s, k) => { if (s.pid === id && !s.host) r.tokens.delete(k); }); r.remove(id); } return c.send({ t: 'gone' }); }
+        case 'leave': { const id = c.pid; r.tokens.delete(c.token); this.close(c); if (id) { r.tokens.forEach((s, k) => { if (s.pid === id) r.tokens.delete(k); }); r.remove(id); } if (c.host) { clearTimeout(r.wait); r.wait = null; this.promote(r); } return c.send({ t: 'gone' }); }
         case 'spin': if (r.phase === 'ready' && (c.pid === r.turn || c.host)) r.spin(); return;
         case 'draft': if (me) { r.draft(me, m.ans); r.late(me, m.ans); } return;
         case 'submit': if (me) r.submit(me, m); return;

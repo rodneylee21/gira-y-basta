@@ -223,3 +223,23 @@ t('mensajes rápidos: seis distintos, cambian, los del grupo salen y no se acept
   h.handle(c, { t: 'sticker', text: 'grosería inventada' }); A.ok(!m.some(x => x.t === 'sticker')); h.handle(c, { t: 'sticker', text: b[2] }); A.equal(m.find(x => x.t === 'sticker').text, b[2]); const d = m.find(x => x.t === 'says').l; A.ok(!d.includes(b[2])); A.equal(new Set(d).size, 6);
   h.handle(c, { t: 'family', key: 'clave' }); for (let i = 0; i < 60; i++) { r.go('lobby', 0, null); const l = bar(); A.equal(new Set(l).size, 6); A.ok(l.every(Boolean)); A.ok(l.filter(x => ours.includes(x)).length >= 2); } r.destroy();
 });
+const sala = (mode, n = 4) => {
+  const base = cleanContent(DEFAULT_CONTENT), h = new Hub(() => base), C = () => { const m = []; return { m, send: o => m.push(o) }; }, tv = C(); h.handle(tv, { t: 'create' }); const r = [...h.rooms.values()][0], ps = [];
+  for (let i = 0; i < n; i++) { const c = C(); h.handle(c, { t: 'join', code: r.code, name: 'J' + i }); ps.push(c); } h.handle(tv, { t: 'config', mode }); h.handle(tv, { t: 'start' }); return { h, C, tv, r, ps };
+};
+t('doble toque al entrar no repite al jugador y el celular dormido recupera su puesto', () => {
+  const { h, C, tv, r, ps } = sala('trivia', 2), id = ps[1].pid, token = ps[1].token; h.handle(ps[0], { t: 'join', code: r.code, name: 'J0' }); A.equal(r.players.length, 2);
+  h.close(ps[1]); h.handle(tv, { t: 'lobby' }); A.equal(r.players.length, 1); const c = C(); h.handle(c, { t: 'rejoin', code: r.code, token }); A.equal(c.pid, id); A.equal(r.P(id).name, 'J1'); A.ok(r.P(id).on);
+  h.handle(tv, { t: 'kick', pid: id }); const d = C(); h.handle(d, { t: 'rejoin', code: r.code, token }); A.equal(d.m[0].t, 'gone'); r.destroy();
+});
+t('si quien dirige se va, otra persona dirige; si solo se desconecta, se le espera', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] }); const a = sala('trivia', 2); a.h.handle(a.tv, { t: 'leave' }); A.ok(a.ps[0].host); A.ok(!a.ps[1].host); a.h.handle(a.ps[0], { t: 'lobby' }); A.equal(a.r.phase, 'lobby'); a.r.destroy();
+  const b = sala('trivia', 2), tk = b.tv.token; b.h.close(b.tv); ctx.mock.timers.tick(59e3); A.ok(!b.ps[0].host); const n = b.C(); b.h.handle(n, { t: 'rejoin', code: b.r.code, token: tk }); ctx.mock.timers.tick(5e3); A.ok(!b.ps[0].host); b.h.close(n); ctx.mock.timers.tick(61e3); A.ok(b.ps[0].host); b.r.destroy();
+});
+t('la ronda no se queda esperando a quien se desconectó', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout', 'Date'] }); const tick = ms => ctx.mock.timers.tick(ms);
+  { const { h, C, r, ps } = sala('draw'); r.next(); r.next(); const w = ps.find(c => c.pid === r.dr.who), token = w.token; h.close(w); tick(5000); A.equal(r.phase, 'play'); h.handle(C(), { t: 'rejoin', code: r.code, token }); tick(9000); A.equal(r.phase, 'play'); r.setOn(w.pid, false); tick(8100); A.equal(r.phase, 'dreveal'); r.destroy(); }
+  { const { h, r, ps } = sala('draw', 3); r.next(); r.next(); const g = ps.filter(c => c.pid !== r.dr.who); h.handle(g[0], { t: 'guess', text: r.dr.word.split('/')[0] }); h.close(g[1]); A.equal(r.phase, 'dreveal'); r.destroy(); }
+  { const { h, r, ps } = sala('spy'); while (r.phase !== 'iclue') r.next(); const k = r.sp.k; h.close(ps.find(c => c.pid === r.speaker())); tick(8100); A.equal(r.sp.k, k + 1); r.destroy(); }
+  { const { h, r, ps } = sala('know'); r.cfg.late = false; r.next(); r.next(); const g = r.gen; r.next(); A.equal(r.phase, 'play'); A.ok(r.gen > g && r.q.extra); const w = ps.find(c => c.pid === r.q.who); h.handle(w, { t: 'submit', choice: 1 }); r.next(); A.equal(r.phase, 'reveal'); A.equal(r.q.correct, 1); r.destroy(); }
+});

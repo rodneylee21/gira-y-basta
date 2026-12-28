@@ -42,9 +42,9 @@ function runWheel() {
 /* ---------- Conexión ---------- */
 function onMsg(m) {
   if (m.t === 'state') { S = m; end = performance.now() + m.left; joined = true; draw(); }
-  else if (m.t === 'joined') { store.set('room', { code: m.code, token: m.token }); page = 'room'; try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} }
+  else if (m.t === 'joined') { store.set('room', { code: m.code, token: m.token }); page = 'room'; busy = 0; awake(); }
   else if (m.t === 'gone') { store.set('room', null); S = null; joined = false; key = ''; if (page === 'room') page = 'home'; if (m.text) toast(m.text); draw(); }
-  else if (m.t === 'error') toast(m.text);
+  else if (m.t === 'error') { busy = 0; toast(m.text); }
   else if (m.t === 'nope') { const e = $('#rs'); if (e) { e.classList.add('nope'); e.textContent = m.text; beep(220, .12); } }
   else if (m.t === 'ink') inkIn(m);
   else if (m.t === 'seen') store.set('seen', m.u);
@@ -53,17 +53,21 @@ function onMsg(m) {
   else if (m.t === 'sticker') sticker(m);
   else if (m.t === 'says') { if (S) S.says = m.l; const e = $('.stk'); if (e) e.outerHTML = stk(); }
 }
+// La pantalla no se apaga durante el juego. El navegador lo olvida al cambiar de app, así que se pide otra vez al volver.
+const awake = () => { if (page === 'room' && !document.hidden) try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} };
+document.addEventListener('visibilitychange', awake);
+let busy = 0; const once = () => { const n = Date.now(); if (n - busy < 5000) return false; busy = n; return true; }; // un solo envío aunque toquen varias veces
 function connect() {
   if (window.DEMO) { App.content = Admin.loadLocal(); const hub = new Engine.Hub(() => App.content, { bots }), c = { send: o => queueMicrotask(() => onMsg(o)) }; return { send: m => hub.handle(c, m) }; }
-  let ws, q = [], wait = 500;
+  let ws, q = [], wait = 500, again;
   const open = () => {
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
     ws.onopen = () => { wait = 500; const r = store.get('room'), want = location.hash.slice(1).toUpperCase(); if (r && (joined || !want || want === r.code || want === 'ADMIN')) ws.send(JSON.stringify({ t: 'rejoin', ...r })); q.splice(0).forEach(m => ws.send(m)); };
     ws.onmessage = e => onMsg(JSON.parse(e.data));
-    ws.onclose = () => { if (joined) toast('Reconectando…'); setTimeout(open, wait); wait = Math.min(5000, wait * 1.6); };
+    ws.onclose = () => { if (joined) toast('Reconectando…'); again = setTimeout(open, wait); wait = Math.min(5000, wait * 1.6); };
   };
   open();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ws.readyState > 1) { wait = 100; } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ws.readyState === 3) { clearTimeout(again); wait = 500; open(); } });
   return { send(m) { m = JSON.stringify(m); if (ws.readyState === 1) ws.send(m); else if (!joined) q.push(m); } };
 }
 
@@ -115,8 +119,8 @@ function words() {
 const SH = ['<circle cx="15" cy="15" r="13" fill="#fff"/>', '<path d="M3 3H27V27H3Z" fill="#fff"/>', '<path d="M15 2L29 27H1Z" fill="#fff"/>', '<path d="M15 1L29 15L15 29L1 15Z" fill="#fff"/>'];
 // Preguntas sobre una persona: quien protagoniza responde de verdad y los demás adivinan.
 function know() {
-  const rev = S.phase === 'reveal', q = S.q, me_ = S.me === S.star.id, can = S.me && !rev && S.choice === null, my = P(S.me), nm = h(S.star.name), no = q.correct < 0;
-  const msg = !rev ? (S.me && S.choice !== null ? (me_ ? 'Guardado en secreto. ¿Quién acertará?' : 'Respuesta enviada. ¡Suerte!') : '') : no ? `${nm} no respondió. Nadie suma` : me_ ? (my?.gain ? `¡Te conocen! +${my.gain}` : 'Nadie acertó. ¡Qué misterio!') : S.me ? (S.choice === q.correct ? `¡Sí le conoces! +${my?.gain}` : S.choice === null ? 'Se acabó el tiempo' : 'Le conoces poquito') : `${nm} respondió: ${h(q.options[q.correct])}`;
+  const rev = S.phase === 'reveal', q = S.q, ex = !rev && S.star.extra, me_ = S.me === S.star.id, can = S.me && !rev && S.choice === null, my = P(S.me), nm = h(S.star.name), no = q.correct < 0;
+  const msg = ex ? (me_ ? '¡Falta tu respuesta! Tienes 10 segundos más' : `Falta la respuesta de ${nm}`) : !rev ? (S.me && S.choice !== null ? (me_ ? 'Guardado en secreto. ¿Quién acertará?' : 'Respuesta enviada. ¡Suerte!') : '') : no ? `${nm} no respondió. Nadie suma` : me_ ? (my?.gain ? `¡Te conocen! +${my.gain}` : 'Nadie acertó. ¡Qué misterio!') : S.me ? (S.choice === q.correct ? `¡Sí le conoces! +${my?.gain}` : S.choice === null ? 'Se acabó el tiempo' : 'Le conoces poquito') : `${nm} respondió: ${h(q.options[q.correct])}`;
   return `${rev ? '' : timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><div class="row wide between"><b>${MODES.know[0]}</b>${S.joker ? `<b>${JOK[S.joker]}</b>` : ''}<span class="secs" ${rev ? 'hidden' : ''}></span></div><div class="banner" style="font-size:24px;padding:8px 18px">${me_ ? 'Responde la verdad sobre ti' : rev ? `La verdad sobre ${nm}` : S.me ? `Adivina qué puso ${nm}` : `${nm} responde en secreto`}</div><h2>${h(q.text)}</h2><div class="opts">${q.options.map((o, i) => `<button class="opt ${rev ? (i === q.correct ? 'right' : 'dim') : S.choice !== null && S.me && S.choice !== i ? 'dim' : ''} ${S.choice === i ? 'sel' : ''}" data-a="opt" data-id="${i}" ${can ? '' : 'disabled'}><svg viewBox="0 0 30 30" aria-hidden="true">${SH[i]}</svg><span>${h(o)}${rev ? `<small class="who">${q.picks.filter(x => x[1] === i).map(x => h(P(x[0]).name)).join(', ')}</small>` : ''}</span></button>`).join('')}</div>${msg ? `<h2 class="${rev ? 'pop' : ''}">${msg}</h2>` : ''}${rev ? stk() : people()}</div>`;
 }
 function trivia() {
@@ -322,7 +326,14 @@ function final() {
 const saved = () => { const last = S.round >= S.rounds; return `<div class="wrap mid ${S.me ? '' : 'tv'}"><h2 class="pop">${last ? '¡Terminaron las rondas!' : '¡Respuestas guardadas!'}</h2><p>${last ? 'Ahora sí, a ver cómo les fue.' : 'Los resultados salen al final. ¡Sigan!'}</p>${stk()}</div>`; };
 const gintro = () => `<div class="wrap mid ${S.me ? '' : 'tv'}"><h1 class="pop">¡Hora de los resultados!</h1><p style="font-size:22px">${S.pend === 1 ? 'Revisen la ronda' : `Revisen las ${S.pend} rondas`} y descubran quién gana.</p>${stk()}</div>`;
 const VIEWS = { jwrite, jread, jvote, jend, tintro, tread, tplay, tout, tend, fintro, fguess, freveal, lwrite, lvote, lshow, lend, saved, gintro, ilook, iclue, ivote, ilast, ireveal, dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
-function draw() {
+// En la pantalla grande nadie va a bajar con el dedo: si algo no cabe, se encoge hasta que quepa.
+function fit() {
+  const w = $('.wrap'); if (!w) return; w.style.zoom = w.style.maxWidth = ''; if (!bigScreen() || S.phase === 'lobby' || location.hash === '#admin') return;
+  const d = document.documentElement; for (let i = 0, z = 1; i < 8 && z > .55; i++) { const over = d.scrollHeight - innerHeight; if (over < 1) break; const t = w.getBoundingClientRect().height; z = Math.max(.55, z * (t - over) / t - .005); w.style.zoom = z; w.style.maxWidth = Math.round(1160 / z) + 'px'; }
+}
+addEventListener('resize', fit); document.fonts?.ready.then(fit);
+function draw() { paint(); fit(); }
+function paint() {
   music();
   if (location.hash === '#admin') { if (key !== 'admin') { key = 'admin'; Admin.open(app, h, toast); } return; }
   if (page === 'home' || !S) { key = 'home'; app.innerHTML = home(); return; }
@@ -401,8 +412,8 @@ app.addEventListener('click', e => {
   ({
     av() { save(); me.av = +id; save(); app.querySelectorAll('[data-a=av]').forEach(x => x.setAttribute('aria-pressed', x === b)); beep(500 + id * 40); },
     mk() { save(); screen = 'make'; draw(); }, jn() { save(); screen = 'join'; draw(); },
-    join() { const c = $('#code').value.trim().toUpperCase(); if (!named()) return; if (!/^[A-Z]{4}$/.test(c)) { toast('El código tiene 4 letras'); return $('#code').focus(); } send('join', { code: c, name: me.name, av: me.av }); },
-    create() { const play = !!b.dataset.play; if (play && !named()) return; save(); send('create', { play, name: me.name, av: me.av, seen: store.get('seen') }); if (window.DEMO) for (let i = 0; i < 3; i++) send('bot'); },
+    join() { const c = $('#code').value.trim().toUpperCase(); if (!named()) return; if (!/^[A-Z]{4}$/.test(c)) { toast('El código tiene 4 letras'); return $('#code').focus(); } if (once()) send('join', { code: c, name: me.name, av: me.av }); },
+    create() { const play = !!b.dataset.play; if (play && !named()) return; if (!once()) return; save(); send('create', { play, name: me.name, av: me.av, seen: store.get('seen') }); if (window.DEMO) for (let i = 0; i < 3; i++) send('bot'); },
     admin() { save(); location.hash = 'admin'; }, mute() { mute = !mute; store.set('mute', mute); b.textContent = mute ? 'Activar sonido' : 'Silenciar'; b.setAttribute('aria-pressed', mute); music(); }, music() { mus = (mus + 1) % 3; store.set('mus', mus); b.textContent = 'Música: ' + MUS[mus]; music(); },
     leave() { if (sure(b)) { send('leave'); if (/^#[a-z]{4}$/i.test(location.hash)) history.replaceState(null, '', location.pathname); } },
     mode() { send('config', { mode: id }); }, rounds() { send('config', { rounds: +id }); }, teams() { send('config', { teams: +id }); }, team() { send('team'); }, bot() { send('bot'); }, kick() { if (sure(b)) send('kick', { pid: id }); },
