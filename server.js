@@ -58,4 +58,4 @@ wss.on('connection', ws => {
   ws.on('close', () => { clearInterval(refill); hub.close(c); }); ws.on('error', () => {});
 });
 setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; ws.ping(); }), 20e3).unref();
-server.listen(PORT, () => console.log(`Gira y Basta en http://localhost:${PORT}` + (process.env.ADMIN_PIN ? '' : `  ·  PIN de administrador: ${PIN}`)));
+server.listen(PORT, () => console.log(`¡Confirmen jueguitos! en http://localhost:${PORT}` + (process.env.ADMIN_PIN ? '' : `  ·  PIN de administrador: ${PIN}`)));
