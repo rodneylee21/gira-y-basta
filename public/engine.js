@@ -1,11 +1,11 @@
 // Motor del juego. Es el mismo en el servidor (Node) y en la demo del navegador.
 (function (root) {
-  const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw', 'spy', 'lie', 'photo', 'last'];
+  const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw', 'spy', 'lie', 'photo', 'last', 'joke'];
   const PICS = typeof module !== 'undefined' ? require('./pics.js').PICS : root.PICS, OURS = 'Fotos nuestras';
   // En una foto familiar basta el nombre: "María" vale por "Tía María".
   const KIN = new Set('el la los las mi mis tu un una don dona senor senora tio tia papa mama papi mami abuelo abuela abuelito abuelita primo prima hermano hermana hijo hija sobrino sobrina suegro suegra cunado cunada padrino madrina bisabuelo bisabuela nieto nieta bebe nino nina perro perra perrito perrita gato gata gatito gatita'.split(' '));
   const byName = word => word.split('/').flatMap(w => { const n = w.trim().split(/\s+/).find(x => !KIN.has(norm(x))); return n && norm(n).length > 2 ? [w, n] : [w]; }).join('/');
-  const SEEN = ['qs', 'clues', 'surveys', 'about', 'draws', 'secrets', 'lies', 'cats', 'pics', 'traps'];
+  const SEEN = ['qs', 'clues', 'surveys', 'about', 'draws', 'secrets', 'lies', 'cats', 'pics', 'traps', 'phrases'];
   const SUDDEN = 10, LAG = 400; // desde la pregunta 10, si nadie falla sale el más lento; LAG perdona la demora de la red
   const sum_ = lv => { // cuentas con resultados parecidos
     const n = (a, b) => a + rnd(b - a + 1), x = lv > 1 && Math.random() < .5, a = x ? n(3, lv > 2 ? 12 : 9) : n(lv > 1 ? 15 : 6, lv > 1 ? 60 : 20), b = x ? n(6, 9) : n(lv > 1 ? 15 : 5, lv > 1 ? 39 : 15), r = x ? a * b : a + b;
@@ -59,8 +59,10 @@
     const secrets = arr(c.secrets).slice(0, 2000).map(x => ({ id: id(x?.id), word: clean(x?.word, 80), cat: clean(x?.cat, 24), lv: lv(x) })).filter(x => norm(x.word.split('/')[0]) && x.cat);
     const lies = arr(c.lies).slice(0, 2000).map(x => ({ id: id(x?.id), theme: clean(x?.theme, 22) || 'General', text: clean(x?.text, 160), answer: clean(x?.answer, 120), fakes: arr(x?.fakes).map(f => clean(f, 50)).filter(Boolean).slice(0, 6), lv: lv(x) })).filter(x => x.text && norm(x.answer.split('/')[0]) && x.fakes.length >= 3);
     const traps = arr(c.traps).slice(0, 3000).map(x => ({ id: id(x?.id), text: clean(x?.text, 120), options: arr(x?.options).slice(0, 4).map(o => clean(o, 50)), lv: lv(x) })).filter(x => x.text && x.options.length === 4 && x.options.every(Boolean));
+    const phrases = arr(c.phrases).slice(0, 2000).map(x => ({ id: id(x?.id), text: clean(x?.text, 160), lv: lv(x) })).filter(x => x.text.split('___').length === 2);
     const s = c.settings || {}, num = (k, d, a, b) => { const v = Math.round(Number(s[k])); return s[k] !== '' && s[k] != null && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
-    return { v: 9, letters, categories, questions, clues, surveys, about, draws, secrets, lies, traps, settings: {
+    return { v: 10, letters, categories, questions, clues, surveys, about, draws, secrets, lies, traps, phrases, settings: {
+      jokeTime: num('jokeTime', 50, 15, 180), jokeVote: num('jokeVote', 25, 10, 120), ptsJoke: num('ptsJoke', 50, 0, 500),
       lastTime: num('lastTime', 6, 3, 30), ptsLast: num('ptsLast', 200, 0, 1000),
       photoTime: num('photoTime', 40, 15, 120), ptsPhoto: num('ptsPhoto', 100, 0, 1000),
       lieTime: num('lieTime', 45, 15, 180), lieVote: num('lieVote', 25, 10, 120), ptsLie: num('ptsLie', 100, 0, 1000),
@@ -79,7 +81,7 @@
   class Room {
     constructor(code, getContent, onChange) {
       Object.assign(this, { code, getContent, onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
-        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), traps: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
+        cfg: { mode: 'mix', rounds: 6, teams: 0, turns: true, level: 0, late: true, pics: 2 }, used: { letters: new Set(), clues: new Set(), surveys: new Set(), about: new Set(), draws: new Set(), secrets: new Set(), lies: new Set(), pics: new Set(), traps: new Set(), phrases: new Set(), qs: new Set(), cats: new Set() }, lastTurn: null, touched: Date.now() });
     }
     // La pantalla que crea la sala recuerda qué salió otros días, para que no se repita.
     remember(u) { for (const k of SEEN) if (typeof u?.[k] === 'string') u[k].slice(0, 9000).split(' ').forEach(x => { if (/^[\w-]{1,24}$/.test(x)) this.used[k].add(x); }); }
@@ -121,6 +123,7 @@
       if (c.lies.length) out.push('lie');
       if (PICS.length) out.push('photo');
       if (c.traps.length) out.push('last');
+      if (c.phrases.length) out.push('joke');
       return out;
     }
     clueLetters(c) { const has = new Set(c.clues.map(x => letterOf(x.answer))); return c.letters.filter(l => has.has(l)); }
@@ -139,7 +142,7 @@
       if (this.phase !== 'lobby' && this.phase !== 'final') return;
       const av = this.available();
       if (!this.live().length) return 'Falta al menos un jugador';
-      const need = m => ({ know: 2, draw: 2, spy: 3, lie: 3, photo: 2, last: 2 })[m] || 1, few = need(this.cfg.mode); if (this.live().length < few) return `Este juego necesita al menos ${few} jugadores`;
+      const need = m => ({ know: 2, draw: 2, spy: 3, lie: 3, photo: 2, last: 2, joke: 3 })[m] || 1, few = need(this.cfg.mode); if (this.live().length < few) return `Este juego necesita al menos ${few} jugadores`;
       if (this.cfg.mode === 'photo' && this.cfg.pics === 1 && !this.photos.length) return 'Suban al menos una foto o elijan las del juego';
       if (this.onlyOurs()) this.photos.forEach(x => this.used.pics.delete(x.id));
       this.stars = {}; this.order = this.cfg.mode === 'mix' ? shuffle(av.filter(m => this.live().length >= need(m))) : av.filter(m => m === this.cfg.mode);
@@ -173,11 +176,12 @@
       if (!ok.length) return this.pend.length ? this.startGrading() : this.go('final', 0, null);
       this.mode = ok[(this.round - 1) % ok.length];
       this.players.forEach(p => { p.gain = 0; p.ans = {}; p.choice = null; p.at = 0; });
-      Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null, sv: null, dr: null, sp: null, li: null, fo: null, la: null });
-      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(['survey', 'know', 'draw', 'spy', 'lie', 'photo', 'last'].includes(this.mode) ? ['double'] : this.cfg.late || ['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
+      Object.assign(this, { basta: null, q: null, letter: null, cats: [], votes: {}, over: {}, rev: 0, stolen: null, ros: null, rain: null, sv: null, dr: null, sp: null, li: null, fo: null, la: null, jo: null });
+      this.joker = this.s.jokers && this.round > 1 && Math.random() < .35 ? pick(['survey', 'know', 'draw', 'spy', 'lie', 'photo', 'last', 'joke'].includes(this.mode) ? ['double'] : this.cfg.late || ['rosco', 'rain'].includes(this.mode) ? JOKERS.slice(0, 2) : JOKERS) : null;
       const wheel = (items, label) => { let l = items; if (l.length > 24) l = shuffle(l.filter(x => x !== label)).slice(0, 23).concat(label); return { items: l, target: l.indexOf(label) }; };
       if (this.mode === 'survey') return this.startSurvey(c);
       if (this.mode === 'last') return this.startLast();
+      if (this.mode === 'joke') return this.startJoke(c);
       if (this.mode === 'trivia') {
         const pool = this.leveled(c.questions), themes = [...new Set(pool.map(q => q.theme))];
         if (pool.every(q => this.used.qs.has(q.id))) pool.forEach(q => this.used.qs.delete(q.id));
@@ -242,6 +246,29 @@
     photoView(me) {
       const F = this.fo, end = this.phase === 'freveal' || this.phase === 'scores', mine = !!me && F.by === me.id;
       return { theme: F.theme, mine, can: !!me && this.seers().includes(me), solved: F.solved.map(x => x.id), tries: F.tries, word: mine || end ? F.word.split('/')[0] : null, by: F.by ? this.P(F.by)?.name || null : null };
+    }
+
+    /* Completa la frase: cada quien escribe algo chistoso, se leen sin decir de quién son y se vota la mejor. */
+    startJoke(c) {
+      const q = this.fresh(this.used.phrases, this.leveled(c.phrases), x => x.id), w = q.text.includes('{n}') ? this.star() : null;
+      this.jo = { text: w ? q.text.replaceAll('{n}', w.name) : q.text, says: {}, votes: {}, opts: [], k: -1, win: [] }; this.go('jwrite', this.s.jokeTime * 1000, this.readJokes);
+    }
+    joke(p, text) { const G = this.jo; text = clean(text, 80); if (this.phase !== 'jwrite' || !text || G.says[p.id]) return; G.says[p.id] = text; this.change(); this.checkDone(); }
+    readJokes() {
+      const G = this.jo, seen = new Map(); Object.entries(G.says).forEach(([id, t]) => { const k = norm(t) || t, o = seen.get(k); if (o) o.by.push(id); else seen.set(k, { t, by: [id] }); });
+      G.opts = shuffle([...seen.values()]); this.nextJoke();
+    }
+    nextJoke() { const G = this.jo; if (++G.k < G.opts.length) return this.go('jread', G.opts.length > 8 ? 3000 : 4000, this.nextJoke); if (G.opts.length > 1) return this.go('jvote', this.s.jokeVote * 1000, this.endJoke); this.endJoke(); }
+    laugh(p, i) { const G = this.jo, o = this.phase === 'jvote' && Number.isInteger(i) && G.opts[i]; if (!o || o.by.includes(p.id) || p.id in G.votes) return; G.votes[p.id] = i; this.change(); this.checkDone(); }
+    fans(i) { return Object.keys(this.jo.votes).filter(id => this.jo.votes[id] === i); }
+    endJoke() {
+      const G = this.jo, n = G.opts.map((o, i) => this.fans(i).length), top = Math.max(0, ...n), k = this.s.ptsJoke; G.win = top ? n.flatMap((x, i) => x === top ? [i] : []) : [];
+      this.players.forEach(p => { p.gain = G.opts.reduce((s, o, i) => s + (o.by.includes(p.id) ? n[i] * k + (G.win.includes(i) ? k * 2 : 0) : 0), 0); }); this.applyJoker(); this.go('jend', 12000, this.scores);
+    }
+    jokeView(me) {
+      const G = this.jo, ph = this.phase, end = ph === 'jend' || ph === 'scores', nm = id => this.P(id)?.name || 'Alguien';
+      return { text: G.text, mine: (me && G.says[me.id]) || null, vote: me && me.id in G.votes ? G.votes[me.id] : null, k: G.k, n: G.opts.length, win: end ? G.win : [],
+        opts: ph === 'jwrite' ? [] : G.opts.map((o, i) => ph === 'jread' ? { t: i <= G.k ? o.t : '' } : { t: o.t, own: !!me && o.by.includes(me.id), ...(end ? { by: o.by.map(nm), fans: this.fans(i).map(nm) } : {}) }) };
     }
 
     /* El último en pie: preguntas muy rápidas con opciones parecidas. Quien falla o no contesta queda fuera. */
@@ -435,7 +462,7 @@
     nextGrade() {
       const e = this.pend[++this.gi]; this.players.forEach(p => { p.gain = 0; });
       if (!e) { this.pend = []; this.grading = false; this.round = this.cfg.rounds; return this.go('final', 0, null); }
-      const { ps, ...rest } = e; Object.assign(this, { basta: null, votes: {}, over: {}, rev: 0, stolen: null, sv: null, dr: null, sp: null, li: null, fo: null, la: null }, rest);
+      const { ps, ...rest } = e; Object.assign(this, { basta: null, votes: {}, over: {}, rev: 0, stolen: null, sv: null, dr: null, sp: null, li: null, fo: null, la: null, jo: null }, rest);
       this.players.forEach(p => Object.assign(p, { ans: {}, choice: null, at: 0 }, ps.get(p.id)));
       if (this.mode === 'trivia') return this.endTrivia();
       if (this.mode === 'know') return this.endKnow();
@@ -502,8 +529,9 @@
       this.go('play', t * 1000, this.endPlay);
     }
     filled(p) { return this.cats.filter(c => fits(p.ans[c.id] || '', this.letter)).length; }
-    isDone(p) { if (this.la) return this.phase === 'tplay' && p.id in this.la.picks; if (this.fo) return this.fo.solved.some(x => x.id === p.id); if (this.li) return this.phase === 'lwrite' ? !!this.li.lies[p.id] : this.phase === 'lvote' && p.id in this.li.votes; if (this.mode === 'rosco') { const u = this.unitOf(p); return !u || u.done; } if (this.mode === 'spy') return this.phase === 'ivote' && !!this.sp?.votes[p.id]; if (this.mode === 'draw') return !!this.dr?.solved.some(x => x.id === p.id); return this.mode === 'trivia' || this.mode === 'know' ? p.choice !== null : this.mode === 'quick' ? !!p.at : false; }
+    isDone(p) { if (this.jo) return this.phase === 'jwrite' ? !!this.jo.says[p.id] : this.phase === 'jvote' && p.id in this.jo.votes; if (this.la) return this.phase === 'tplay' && p.id in this.la.picks; if (this.fo) return this.fo.solved.some(x => x.id === p.id); if (this.li) return this.phase === 'lwrite' ? !!this.li.lies[p.id] : this.phase === 'lvote' && p.id in this.li.votes; if (this.mode === 'rosco') { const u = this.unitOf(p); return !u || u.done; } if (this.mode === 'spy') return this.phase === 'ivote' && !!this.sp?.votes[p.id]; if (this.mode === 'draw') return !!this.dr?.solved.some(x => x.id === p.id); return this.mode === 'trivia' || this.mode === 'know' ? p.choice !== null : this.mode === 'quick' ? !!p.at : false; }
     checkDone() {
+      if (this.jo) { const l = this.live(); if (l.length && l.every(p => this.isDone(p))) { if (this.phase === 'jwrite') this.readJokes(); else if (this.phase === 'jvote') this.endJoke(); } return; }
       if (this.la) { const l = this.alive().map(id => this.P(id)).filter(p => p.on); if (this.phase === 'tplay' && l.length && l.every(p => this.isDone(p))) this.closeLast(); return; }
       if (this.fo) { const l = this.seers(); if (this.phase === 'fguess' && l.length && l.every(p => this.isDone(p))) this.endPhoto(); return; }
       if (this.li) { const l = this.live(); if (l.length && l.every(p => this.isDone(p))) { if (this.phase === 'lwrite') this.openVote(); else if (this.phase === 'lvote') this.closeVote(); } return; }
@@ -606,6 +634,7 @@
       Object.assign(v, { turn: this.turn, basta: this.basta });
       if (ph === 'ready') v.wheels = this.wheels.map(w => ({ items: w.items }));
       else {
+        if (this.jo) v.jo = this.jokeView(me);
         if (this.la) { v.la = this.lastView(me); if (ph === 'tplay') { v.left = Math.max(0, v.left - LAG); v.total -= LAG; } }
         if (this.fo) v.fo = this.photoView(me);
         if (this.li) v.li = this.lieView(me);
@@ -683,6 +712,8 @@
         case 'photo': if (r.fo && ['fguess', 'freveal'].includes(r.phase)) c.send({ t: 'photo', src: r.fo.src }); return;
         case 'spot': { const e = me && r.spot(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'lie': { const e = me && r.lie(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
+        case 'joke': return void (me && r.jo && r.joke(me, m.text));
+        case 'laugh': return void (me && r.jo && r.laugh(me, m.i));
         case 'dash': return void (me && r.la && r.dash(me, m.i));
         case 'believe': return void (me && r.believe(me, m.i));
         case 'clue': { const e = me && r.clue(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }

@@ -134,7 +134,7 @@ t('dibuja y adivina: palabra secreta, trazos, puntos y equipos', () => {
   A.deepEqual(who.sort(), [0, 1]); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
   const z = party('draw', 2); z.spin(); z.play(); z.remove(z.dr.who); z.view(z.players[0].id); z.endPlay(); z.view(null, true); z.destroy();
 });
-t('la mezcla incluye los doce juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 12); A.equal(party('mix', 1).order.length, 6); });
+t('la mezcla incluye los trece juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 13); A.equal(party('mix', 1).order.length, 6); });
 t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
   const c = cleanContent(DEFAULT_CONTENT); A.equal(c.secrets.length, DEFAULT_CONTENT.secrets.length); A.equal(new Set(c.secrets.map(q => q.cat + q.word)).size, c.secrets.length); A.match(party('spy', 2).e, /3 jugadores/);
   const run = (n = 3) => { const r = party('spy', n); r.spin(); r.play(); const G = r.sp, imp = r.P(G.who), crew = r.players.filter(p => p !== imp); return { r, G, imp, crew, w: G.word.split('/')[0] }; };
@@ -196,4 +196,13 @@ t('el último en pie: elimina, todos fallan, muerte súbita, puntos y secreto', 
   const e = party('last', 3); for (let i = 0; i < 3; i++) { e.skip(); e.skip(); e.closeLast(); A.equal(e.la.k, i + 1); } e.skip(); A.equal(e.phase, 'tend'); A.equal(e.la.win.length, 3); e.destroy();
   const m = party('last', 3, { level: 2 }); m.skip(); m.players.forEach(p => m.setOn(p.id, false)); m.closeLast(); m.skip(); A.equal(m.phase, 'tend'); m.destroy();
   const u = cleanContent(require('../public/content.js').upgrade({ ...cleanContent(DEFAULT_CONTENT), v: 8, traps: undefined, draws: DEFAULT_CONTENT.draws.slice(5) })); A.equal(u.traps.length, D.length); A.equal(u.draws.length, DEFAULT_CONTENT.draws.length - 5);
+});
+t('completa la frase: anónimo hasta el final, votos, empate y puntos', () => {
+  const D = DEFAULT_CONTENT.phrases; A.ok(D.length >= 110); A.equal(cleanContent(DEFAULT_CONTENT).phrases.length, D.length); A.equal(new Set(D.map(q => q.text)).size, D.length); for (const l of [1, 2, 3]) A.ok(D.filter(q => q.lv === l).length >= 25); D.forEach(q => A.ok(!/___.*___/.test(q.text)));
+  A.match(party('joke', 2).e, /3 jugadores/); const r = party('joke', 4), [a, b, c, d] = r.players, G = r.jo; A.equal(r.phase, 'jwrite'); A.ok(!G.text.includes('{n}'));
+  r.joke(a, '  un cuy  '); r.joke(a, 'otra'); A.equal(G.says[a.id], 'un cuy'); A.ok(!JSON.stringify(r.view(b.id, true)).includes('un cuy')); r.joke(b, 'Un CUY'); r.joke(c, '😂'); A.equal(r.phase, 'jwrite'); r.joke(d, '<b>ají</b>'); A.equal(r.phase, 'jread'); A.equal(G.opts.length, 3);
+  A.equal(r.view(a.id).jo.opts[2].t, ''); r.skip(); r.skip(); r.skip(); A.equal(r.phase, 'jvote'); const v = r.view(a.id).jo; A.ok(v.opts.every(o => !('by' in o))); const i = G.opts.findIndex(o => o.by.includes(a.id)), j = G.opts.findIndex(o => o.by.includes(c.id)), k = G.opts.findIndex(o => o.by.includes(d.id)); A.deepEqual(G.opts[i].by, [a.id, b.id]); A.ok(v.opts[i].own);
+  r.laugh(a, i); r.laugh(a, 9); A.deepEqual(G.votes, {}); r.laugh(a, j); r.laugh(a, k); r.laugh(b, k); r.laugh(c, i); r.laugh(d, i); A.equal(r.phase, 'jend'); A.deepEqual(G.win, [i]); A.deepEqual(r.players.map(p => p.gain), [200, 200, 50, 50]); A.deepEqual(r.view(null, true).jo.opts[i].by, [a.name, b.name]); r.skip(); r.nextRound?.(); r.destroy();
+  const s = party('joke', 3); s.readJokes(); A.equal(s.phase, 'jend'); s.view(null, true); s.nextRound(); s.joke(s.players[0], 'solo'); s.readJokes(); s.skip(); A.equal(s.phase, 'jend'); A.deepEqual(s.jo.win, []); s.destroy();
+  const u = cleanContent(require('../public/content.js').upgrade({ ...cleanContent(DEFAULT_CONTENT), v: 9, phrases: undefined, traps: DEFAULT_CONTENT.traps.slice(3) })); A.equal(u.phrases.length, D.length); A.equal(u.traps.length, DEFAULT_CONTENT.traps.length - 3);
 });
