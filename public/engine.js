@@ -187,7 +187,10 @@
     }
     /* Pozo: antes de empezar, cada quien dice si entra con la base. El juego solo lleva la cuenta; el dinero lo juntan ellos.
        Gana quien tenga más puntos entre quienes entraron. Por equipos, se lo reparte el mejor equipo que haya puesto. */
-    inPot(p, yes) { if (this.phase !== 'pot' || p.bot || typeof yes !== 'boolean') return; this.pot.says[p.id] = yes; this.change(); }
+    inPot(p, yes) { if (this.phase !== 'pot' || p.bot || typeof yes !== 'boolean') return; this.pot.says[p.id] = yes;
+      // Si ya respondieron todos y no hay con quién apostar, no hace falta que nadie toque nada: empieza sin pozo.
+      const none = this.live().every(x => x.bot || x.id in this.pot.says) && this.potIds().length < 2;
+      if (none !== !!this.deadline) return this.go('pot', none ? 4000 : 0, none ? this.potDone : null); this.change(); }
     potIds() { return Object.keys(this.pot?.says || {}).filter(id => this.pot.says[id]); }
     potDone() {
       if (this.phase !== 'pot') return; const l = this.potIds(), old = this.pot; this.pot = l.length > 1 ? { base: old.base, says: old.says, sum: old.base * l.length, live: true } : null;
@@ -283,7 +286,7 @@
       const live = this.live(), i = live.findIndex(p => p.id === this.lastTurn);
       this.turn = this.lastTurn = live[(i + 1) % live.length]?.id;
       if (this.rain?.turns) this.turn = this.spinner();
-      this.go('ready', 10000, this.spin);
+      this.go('ready', 7000, this.spin);
     }
     spin() { this.go('spin', SPIN_MS + (this.joker ? 1800 : 700), this.ros?.turns ? this.intro : this.play); }
 
@@ -660,7 +663,7 @@
         const R = this.rain; if (!R.turns || R.k >= R.units.length - 1) return this.saveRound('tally', 4000);
         this.letter = R.units[++R.k].letter; this.turn = this.spinner();
         let l = R.letters; if (l.length > 24) l = shuffle(l.filter(x => x !== this.letter)).slice(0, 23).concat(this.letter); this.wheels = [{ items: l, target: l.indexOf(this.letter) }];
-        return this.go('ready', 10000, this.spin);
+        return this.go('ready', 7000, this.spin);
       }
       if (this.mode === 'rosco') {
         if (this.ros.turns && this.ros.k < this.ros.units.length - 1) { this.ros.k++; return this.intro(); }
@@ -715,7 +718,7 @@
       }
       this.players.forEach(p => p.score += p.gain);
     }
-    scores() { if (this.grading) return this.nextGrade(); if (this.cfg.late) return this.nextRound(); this.go('scores', 8000, this.nextRound); }
+    scores() { if (this.grading) return this.nextGrade(); if (this.cfg.late) return this.nextRound(); if (this.round >= this.rounds() && !this.pend.length && !this.stolen) return this.nextRound(); /* la última tabla ya es la pantalla final */ this.go('scores', 8000, this.nextRound); }
     skip() { if (this.next && this.phase !== 'closing' && this.phase !== 'lobby') { if (this.mode === 'know' && this.q) this.q.extra = true; this.next(); } }
     lobby() { this.paused = false; if (this.pot?.live) this.back = this.pot.base; this.pot = null; this.players = this.players.filter(p => p.on); this.go('lobby', 0, null); }
 

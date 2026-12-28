@@ -1,6 +1,6 @@
 # ¡Confirmen jueguitos!
 
-Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Trivia ruleta, Rosco de letras, Lluvia de palabras, 100 personas dicen, ¿Cuánto me conoces?, Dibuja y adivina, El impostor, Mentiroso, Foto misteriosa, El último en pie, Completa la frase y ¡Casi, casi! La pantalla grande tiene música de fondo suave, generada en el navegador (`public/music.js`). Las fotos que suben los jugadores viven solo en la memoria de la sala y nunca se guardan en disco. Cada partida elige nivel: fácil, medio, difícil o mixto.
+Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Trivia ruleta, Rosco de letras, Lluvia de palabras, 100 personas dicen, ¿Cuánto me conoces?, Dibuja y adivina, El impostor, Mentiroso, Foto misteriosa, El último en pie, Completa la frase y ¡Casi, casi! La pantalla grande tiene música de fondo suave, generada en el navegador (`public/music.js`), y puede leer las preguntas en voz alta con la voz del navegador (`public/voice.js`). Las fotos que suben los jugadores viven solo en la memoria de la sala y nunca se guardan en disco. Cada partida elige nivel: fácil, medio, difícil o mixto.
 
     npm install
     ADMIN_PIN=elige-un-pin npm start     # http://localhost:3000

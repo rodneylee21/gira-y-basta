@@ -268,3 +268,15 @@ t('pozo: se pregunta a cada quien, gana el mejor de los que entraron, empates, e
   go({ pot: 50, teams: 0 }); say(0, true); h.handle(tv, { t: 'potdone' }); A.equal(r.phase, 'ready'); A.equal(r.view(null, true).pot, undefined); go({}); say(0, true); say(1, true); h.handle(tv, { t: 'potdone' }); h.handle(tv, { t: 'lobby' }); A.equal(r.view(null, true).back, 50); A.equal(r.view(null, true).pot, undefined);
   h.handle(tv, { t: 'start' }); say(0, true); say(1, true); h.handle(ps[0], { t: 'leave' }); A.equal(r.view(null, true).pot.sum, 50); r.destroy();
 });
+t('sin pasos de más: el pozo sin apostadores empieza solo y la última ronda va directo al final', () => {
+  const { h, tv, r, ps } = sala('trivia', 3), say = (i, yes) => h.handle(ps[i], { t: 'inpot', yes });
+  h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', pot: 25, rounds: 1, late: false }); h.handle(tv, { t: 'start' });
+  say(0, true); say(1, false); A.equal(r.deadline, 0); say(2, false); A.ok(r.deadline); say(2, true); A.equal(r.deadline, 0); say(2, false); r.next(); A.equal(r.phase, 'ready'); A.equal(r.pot, null);
+  r.spin(); r.play(); r.endPlay(); A.equal(r.phase, 'reveal'); r.next(); A.equal(r.phase, 'final');
+  h.handle(tv, { t: 'start' }); A.equal(r.phase, 'pot'); r.destroy();
+});
+t('la voz lee solo lo que se ve en la pantalla grande', () => {
+  require('../public/voice.js'); const { h, tv, r } = sala('trivia', 3), V = globalThis.Voice, line = () => V.line({ ...r.view(null, true) });
+  h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', late: false }); h.handle(tv, { t: 'start' }); A.equal(line(), null); r.spin(); r.play(); A.ok(line()[1].startsWith(r.q.text)); r.endPlay(); A.ok(line()[1].endsWith(r.q.options[r.q.correct]));
+  A.equal(V.line({ phase: 'jwrite', jo: { text: 'Me gusta ___.' } })[1], 'Me gusta, espacio en blanco.'); A.equal(V.line({ phase: 'jread', jo: { text: '¿Y ___?', k: 0, opts: [{ t: 'tú' }] } })[1], '¿Y tú?'); r.destroy();
+});

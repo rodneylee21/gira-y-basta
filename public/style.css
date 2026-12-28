@@ -155,8 +155,10 @@ label>input,label>select,label>textarea{margin-top:4px;font-weight:600}
 .potset{display:flex;align-items:center;gap:10px;margin-top:4px}.potset button{flex:none;width:48px;height:48px;border:0;border-radius:14px;background:var(--ink);color:#fff;font:400 30px/1 "Lilita One",sans-serif}.potset button:disabled{background:#d9cadf;cursor:default}.pothead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.pothead output{flex:none;font:400 26px/1 "Lilita One",sans-serif;white-space:nowrap}
 #potr{appearance:none;-webkit-appearance:none;flex:1;min-height:48px;height:48px;margin:0;padding:0;border:0;background:linear-gradient(90deg,var(--red) var(--p),#e6dbea var(--p)) center/100% 14px no-repeat;border-radius:9px;cursor:pointer}#potr:focus-visible{outline:4px solid var(--sky2)}
 #potr::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;border-radius:50%;background:var(--red);border:4px solid #fff;box-shadow:0 1px 5px #0006}#potr::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--red);border:4px solid #fff;box-shadow:0 1px 5px #0006}#potr::-moz-range-track{background:none}
-.duo:has([data-a=inpot]){grid-template-columns:1fr 1fr}.duo [data-a=inpot]{min-height:74px;padding-inline:8px}
+.duo:has([data-a=inpot]){grid-template-columns:1fr 1fr}.duo:has([data-a=lobby]){grid-template-columns:1fr 1fr}.duo [data-a=inpot]{min-height:74px;padding-inline:8px}
 /* La familia en la portada, como un póster */
 .fam{display:block;width:100%;height:auto;max-height:92vh;object-fit:contain}
 @media(min-width:760px){.home .fam{border-radius:28px}}
 @media(max-width:759px){.home .art{margin:-8px -16px -12px}}
+.tvb{display:none}@media(min-width:760px){.tvb{display:block;margin:16px auto 0}}
+html,body{overflow-x:clip}

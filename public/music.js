@@ -7,7 +7,7 @@
     { bars: [[52, 59, 62, 67], [48, 59, 64, 67], [43, 59, 62, 67], [50, 57, 62, 66]], tune: [67, 71, 74, 76, 79, 83] }
   ];
   const BAR = 7.2, LEVELS = [.45, 1.1, 0], hz = m => 440 * 2 ** ((m - 69) / 12), rnd = a => a[Math.floor(Math.random() * a.length)];
-  let ctx, out, echo, next = 0, bar = 0, last = 2, timer = null, level = 0;
+  let ctx, out, echo, next = 0, bar = 0, last = 2, timer = null, level = 0, low = 1;
   function voice(type, m, t, d, v, rise, to = [out]) {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = hz(m); o.detune.value = Math.random() * 8 - 4;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + rise); g.gain.setTargetAtTime(0, t + Math.max(rise, d * .55), d * .2);
@@ -31,9 +31,11 @@
     // Se llama en cada cambio de pantalla: enciende, apaga o ajusta sin cortes.
     set(c, on, i) {
       const v = on && c ? LEVELS[i] || 0 : 0; if (!v && !ctx) return; if (!ctx) build(c);
-      if (v !== level) { level = v; out.gain.cancelScheduledValues(ctx.currentTime); out.gain.setTargetAtTime(v, ctx.currentTime, v ? 1.2 : .25); }
+      if (v !== level) { level = v; out.gain.cancelScheduledValues(ctx.currentTime); out.gain.setTargetAtTime(v * low, ctx.currentTime, v ? 1.2 : .25); }
       if (v && !timer) { timer = setInterval(pump, 1000); pump(); } else if (!v && timer) { clearInterval(timer); timer = null; }
     },
+    // Baja mientras habla la voz, para que se entienda.
+    duck(on) { low = on ? .3 : 1; if (ctx && level) { out.gain.cancelScheduledValues(ctx.currentTime); out.gain.setTargetAtTime(level * low, ctx.currentTime, on ? .15 : .6); } },
     playing: () => !!timer && level > 0,
     render(c, secs, i = 0) { build(c); out.gain.value = LEVELS[i]; for (let t = 0; t < secs; t += BAR) writeBar(t); } // para escucharla o medirla sin conexión
   };
