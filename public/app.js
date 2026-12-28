@@ -9,7 +9,7 @@ const MODES = { mix: ['Mezcla', 'Todos los juegos, uno por ronda'], classic: ['B
 const LEVEL = ['Mixto', 'Fácil', 'Medio', 'Difícil'], lvl = () => S.cfg.level ? ' · ' + LEVEL[S.cfg.level] : '';
 const JOK = { double: 'Comodín: puntos dobles', flash: 'Comodín: ronda relámpago', steal: 'Comodín: el mejor roba 100 puntos' };
 const STK = ['Jajaja', '¡Eso!', '¡Uy!', 'Trampa', '¡Dale!', 'GG'];
-let S = null, key = '', page = 'home', me = store.get('me') || { name: '', av: Math.floor(Math.random() * 12) }, end = 0, net, screen = 'join', mute = store.get('mute'), joined = false, draftT, lastSec = -1, spinT = [], lastRos = '', seenRound = 0;
+let S = null, key = '', page = 'home', me = store.get('me') || { name: '', av: Math.floor(Math.random() * 12) }, end = 0, net, screen = 'join', mute = store.get('mute'), joined = false, draftT, lastSec = -1, spinT = [], lastRos = '', seenRound = '';
 
 /* ---------- Sonido y vibración ---------- */
 let ac; const beep = (f, d = .08, type = 'triangle', v = .12, at = 0) => { if (mute || !ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); };
@@ -318,7 +318,7 @@ function draw() {
   const f = document.activeElement?.dataset, keep = f?.a && !isNew ? `[data-a="${f.a}"]${f.id ? `[data-id="${f.id}"]` : ''}` : '';
   app.innerHTML = top_() + (rain ? rainPlay() : ros ? roscoPlay() : drw ? drawing() : writing ? words() : (VIEWS[S.phase] || trivia)()) + hostbar();
   if (keep) $(keep)?.focus();
-  if (isNew && S.host && S.round && S.round !== seenRound) { seenRound = S.round; net.send({ t: 'seen' }); } // para no repetir preguntas otro día
+  if (isNew && S.host && S.round && S.code + S.round !== seenRound) { seenRound = S.code + S.round; net.send({ t: 'seen' }); } // para no repetir preguntas otro día
   if (isNew) {
     scrollTo(0, 0); lastSec = -1;
     if (S.phase === 'spin') runWheel();
