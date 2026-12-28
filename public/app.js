@@ -85,7 +85,7 @@ const chip = (p, extra = '') => `<div class="pl ${p.on ? '' : 'off'} ${p.done ? 
 const people = () => `<div class="players" id="people">${S.players.map(p => chip(p, S.mode === 'classic' ? `<small>${p.fill}/${S.cats.length}</small>` : p.done ? '<small>Listo</small>' : '')).join('')}</div>`;
 const home = () => {
   const want = location.hash.slice(1).toUpperCase(), code = /^[A-Z]{4}$/.test(want) ? want : '';
-  return `${window.DEMO ? '<div class="demo">Demo con jugadores simulados. Crea una sala para probarla.</div>' : ''}<div class="wrap"><div class="home"><div class="art">${wheel([{ items: ['Animal', 'Música', 'Países', 'Comida', 'Cine', 'Deportes', 'Nombres', 'Historia'] }])}${FamilyArt()}</div>
+  return `${window.DEMO ? '<div class="demo">Demo con jugadores simulados. Crea una sala para probarla.</div>' : ''}<div class="wrap"><div class="home"><div class="art">${FamilyArt()}</div>
   <div style="display:grid;gap:14px"><h1>¡Confirmen jueguitos!</h1><div class="card" style="display:grid;gap:14px">
   <label>Tu nombre<input id="name" maxlength="14" autocomplete="nickname" value="${h(me.name)}"></label>
   <div><label>Tu personaje</label><button class="mychar" data-a="avs">${face(me.av)}<span><b>${Avatars.names[me.av]}</b><u>Elegir otro</u></span></button></div>
