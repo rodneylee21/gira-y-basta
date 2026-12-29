@@ -134,7 +134,7 @@ t('dibuja y adivina: palabra secreta, trazos, puntos y equipos', () => {
   A.deepEqual(who.sort(), [0, 1]); s.players.forEach(p => s.remove(p.id)); s.view(null, true); s.destroy();
   const z = party('draw', 2); z.spin(); z.play(); z.remove(z.dr.who); z.view(z.players[0].id); z.endPlay(); z.view(null, true); z.destroy();
 });
-t('la mezcla incluye los catorce juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 14); A.equal(party('mix', 1).order.length, 6); });
+t('la mezcla incluye los quince juegos y con una persona omite los de dos', () => { A.equal(party('mix', 3).order.length, 15); A.equal(party('mix', 1).order.length, 6); });
 t('el impostor: secreto, pistas, voto, último intento y puntos', () => {
   const c = cleanContent(DEFAULT_CONTENT); A.equal(c.secrets.length, DEFAULT_CONTENT.secrets.length); A.equal(new Set(c.secrets.map(q => q.cat + q.word)).size, c.secrets.length); A.match(party('spy', 2).e, /3 jugadores/);
   const run = (n = 3) => { const r = party('spy', n); r.spin(); r.play(); const G = r.sp, imp = r.P(G.who), crew = r.players.filter(p => p !== imp); return { r, G, imp, crew, w: G.word.split('/')[0] }; };
@@ -287,4 +287,16 @@ t('la voz nunca dice la palabra secreta antes de tiempo', () => {
     A.ok(say()); for (let k = 0; k < 3 && !['dreveal', 'ireveal', 'freveal'].includes(r.phase); k++) { A.ok(!say().includes(w), mode + r.phase); r.next(); }
   }
   r.destroy();
+});
+t('el impostor dibujado: todos a la vez, espiar a la mitad, galería y puntos', () => {
+  const { h, tv, r, ps } = sala('fake', 3), L = [100, 100, 300, 300], got = new Map(); [tv, ...ps].forEach(c => { got.set(c, []); const f = c.send; c.send = m => { got.get(c).push(m); f?.call(c, m); }; });
+  h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', mode: 'fake' }); h.handle(tv, { t: 'start' }); const G = r.sp; G.word = 'ZZSECRETA'; r.spin(); r.play(); A.equal(r.phase, 'idraw'); A.equal(r.total, 60000);
+  const con = id => ps.find(c => c.pid === id), imp = con(G.who), crew = G.order.filter(i => i !== G.who).map(con), of = (c, t) => got.get(c).filter(m => m.t === t); A.equal(r.view(imp.pid).sp.role, 'imp'); A.equal(r.view(crew[0].pid).sp.word, 'ZZSECRETA');
+  for (const id of [imp.pid, null]) A.ok(!JSON.stringify(r.view(id, true)).includes('ZZSECRETA')); A.ok(!JSON.stringify(r.view(crew[0].pid).sp).includes('"who"')); A.ok(!globalThis.Voice.line(r.view(null, true))[1].includes('ZZ'));
+  h.handle(crew[0], { t: 'sketched' }); A.deepEqual(G.done, {}); h.handle(crew[0], { t: 'ink', p: L, n: true, c: 2 }); h.handle(crew[0], { t: 'ink', p: [400, 9999] }); A.deepEqual(G.art[crew[0].pid].strokes, [{ c: 2, w: 0, p: [...L, 400, 750] }]);
+  for (const c of [tv, imp, crew[1]]) A.equal(of(c, 'ink').length, 0); [tv, imp].forEach(c => h.handle(c, { t: 'inkall' })); A.equal(of(tv, 'ink').length, 0); A.equal(of(tv, 'arts').length, 0); A.deepEqual(of(imp, 'ink')[0].s, []); // nadie ve dibujos ajenos
+  h.handle(imp, { t: 'peekart' }); A.equal(of(imp, 'spied').length, 0); r.deadline = Date.now() + 29000; h.handle(crew[1], { t: 'peekart' }); A.equal(of(crew[1], 'spied').length, 0); h.handle(imp, { t: 'peekart' }); A.equal(of(imp, 'spied')[0].id, crew[0].pid);
+  h.handle(crew[0], { t: 'sketched' }); h.handle(crew[0], { t: 'ink', o: 'clear' }); A.equal(G.art[crew[0].pid].strokes.length, 1); [imp, crew[1]].forEach(c => { h.handle(c, { t: 'ink', p: L, n: true }); h.handle(c, { t: 'sketched' }); }); A.equal(r.phase, 'ivote');
+  h.handle(tv, { t: 'inkall' }); A.equal(Object.keys(of(tv, 'arts')[0].a).length, 3); A.ok(!JSON.stringify(r.view(imp.pid)).includes('ZZSECRETA'));
+  crew.forEach(c => h.handle(c, { t: 'accuse', pid: imp.pid })); h.handle(imp, { t: 'accuse', pid: crew[0].pid }); A.equal(r.phase, 'ireveal'); A.equal(r.P(imp.pid).gain, 0); A.ok(crew.every(c => r.P(c.pid).gain === 100)); A.equal(r.view(null, true).sp.word, 'ZZSECRETA'); r.destroy();
 });

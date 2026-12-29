@@ -58,6 +58,11 @@
     }
     const G = room.sp; if (G) {
       const any = a => a[Math.floor(Math.random() * a.length)];
+      if (G.art && room.phase === 'spin') { const w = any({ Construcciones: ['Casa'], Naturaleza: ['Sol', 'Árbol'], 'Bichos y mar': ['Pez'], Juguetes: ['Globo'] }[G.cat] || ['']); if (w) G.word = w; return; }
+      if (room.phase === 'idraw') return act.filter(p => room.inSpy(p)).forEach(p => { // sin dibujo conocido, hace garabatos
+        const r = Math.random, dx = r() * 80 - 40, dy = r() * 60 - 30, wild = () => { const x = 250 + r() * 500, y = 200 + r() * 350, a = r() * 6, b = .3 + r() * .5; return [Math.floor(r() * 7), ...Array.from({ length: 16 }, (_, i) => [x + Math.cos(a + b * i) * i * 12, y + Math.sin(a + b * i) * i * 9]).flat()]; };
+        const L = p.id !== G.who && DOODLES[G.word] || [wild(), wild(), wild()]; let t = 2000 + r() * 3000; L.forEach(([c, ...q]) => { at(t += 900 + r() * 900, () => room.ink(p, { p: q.map((v, i) => v + (i % 2 ? dy : dx) + r() * 14 - 7), c, w: 1, n: true })); }); at(Math.min(room.total * .8, t + 4000 + r() * 12000), () => room.sketched(p));
+      });
       if (room.phase === 'iclue' && room.P(room.speaker())?.bot) { const l = (HINTS[G.cat] || 'Me gusta,Es conocido,Lo he visto,Me recuerda a mi familia,Depende del día,Hay de varios tipos').split(',').filter(x => !G.clues.some(y => y.text === x)); at(2500 + Math.random() * 3000, () => room.clue(room.P(room.speaker()), any(l.length ? l : ['Difícil de explicar ' + G.k]))); }
       if (room.phase === 'ivote') act.filter(p => room.inSpy(p)).forEach(p => at(4000 + Math.random() * 9000, () => room.accuse(p, p.id !== G.who && Math.random() < .4 ? G.who : any(G.order.filter(i => i !== p.id)))));
       if (room.phase === 'ilast' && room.P(G.who)?.bot) at(5000, () => room.unmask(room.P(G.who), Math.random() < .35 ? G.word.split('/')[0] : 'Ni idea')); return;
