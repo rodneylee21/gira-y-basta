@@ -50,7 +50,8 @@
     if (p === 'lend') return say(`La verdad es: ${S.li.opts.find(o => o.ok)?.t}`);
     // El impostor
     if (p === 'ilook') return say(`Miren su palabra en secreto. Tema: ${S.sp.cat}`);
-    if (p === 'idraw') return say(`¡Todos a dibujar! El tema es ${S.sp.cat}. Alguien no sabe qué es.`);
+    if (p === 'idraw') return say(S.sp.half > 1 ? '¡Terminen su dibujo!' : `¡Todos a dibujar! El tema es ${S.sp.cat}. Alguien no sabe qué es.`, S.sp.half);
+    if (p === 'ishow') return say('¡Miren los dibujos de todos!');
     if (p === 'iclue') return say(`Una pista, ${nm(S.sp.turn)}`, S.sp.k);
     if (p === 'ivote') return say(S.sp.ink ? '¿Qué dibujo no encaja? Voten por el impostor.' : '¿Quién es el impostor? Voten en su celular.');
     if (p === 'ilast') return say(`¡Atraparon a ${S.sp.name}! Última oportunidad: ¿cuál era la palabra?`);

@@ -269,7 +269,7 @@
         this.wheels = [wheel([...new Set(pool.map(x => x.theme))], q.theme)];
       } else if (this.mode === 'spy' || this.mode === 'fake') {
         const art = this.mode === 'fake', pool = this.leveled(art ? c.secrets.filter(x => SKETCH.has(x.cat)) : c.secrets), q = this.fresh(this.used.secrets, pool, x => x.id), order = shuffle(this.live()), w = pick(order);
-        this.sp = { who: w.id, name: w.name, word: q.word, cat: q.cat, order: order.map(p => p.id), laps: order.length < 6 ? 2 : 1, k: -1, clues: [], votes: {}, caught: false, guess: null, right: false, ...(art ? { art: Object.fromEntries(order.map(p => [p.id, { strokes: [], n: 0 }])), done: {}, model: null } : {}) };
+        this.sp = { who: w.id, name: w.name, word: q.word, cat: q.cat, order: order.map(p => p.id), laps: order.length < 6 ? 2 : 1, k: -1, clues: [], votes: {}, caught: false, guess: null, right: false, ...(art ? { art: Object.fromEntries(order.map(p => [p.id, { strokes: [], n: 0 }])), done: {}, half: 0, mid: [] } : {}) };
         this.wheels = [wheel([...new Set(pool.map(x => x.cat))], q.cat)];
       } else if (this.mode === 'know' || this.mode === 'draw') {
         const w = this.star(), names = this.live().map(p => p.name);
@@ -441,17 +441,16 @@
       if (p.id !== G.who && findAnswer(text, [{ t: G.word }]) === 0) return 'No puedes decir la palabra'; // al impostor no se le avisa: le revelaría la respuesta
       G.clues.push({ id: p.id, name: p.name, text }); this.nextClue();
     }
-    /* El impostor dibujado: todos dibujan la palabra a la vez, en secreto. El impostor solo sabe el tema,
-       pero a mitad del tiempo puede espiar el dibujo de otra persona. Después se ven todos y se vota. */
+    /* El impostor dibujado: todos dibujan la palabra a la vez, en secreto. El impostor solo sabe el tema.
+       A mitad del tiempo se ven unos segundos todos los dibujos, sin nombres; luego terminan, y al final se vota. */
     canSketch(p) { return this.phase === 'idraw' && this.inSpy(p) && !this.sp.done[p.id]; }
-    sketched(p) { if (!this.canSketch(p) || !this.sp.art[p.id].strokes.length) return; this.sp.done[p.id] = true; this.change(); this.checkDone(); }
-    openGallery() { this.go('ivote', this.s.voteTime * 1000, this.endVotes); }
-    peekArt(p) {
-      const G = this.sp; if (!G?.art || p.id !== G.who || !this.canSketch(p)) return; const crew = G.order.filter(i => i !== G.who && this.P(i));
-      if (this.deadline - Date.now() > this.total / 2 + 300 && !crew.every(i => G.done[i])) return;
-      if (!G.model || !this.P(G.model)) { const l = crew.filter(i => G.art[i].strokes.length); if (!l.length) return; G.model = pick(l); }
-      return G.art[G.model].strokes;
+    sketched(p) { if (!this.canSketch(p) || this.sp.half < 2 || !this.sp.art[p.id].strokes.length) return; this.sp.done[p.id] = true; this.change(); this.checkDone(); }
+    sketch() { this.sp.half++; this.go('idraw', this.s.fakeTime * 500, this.endSketch); }
+    endSketch() {
+      const G = this.sp, l = G.order.filter(i => this.P(i) && G.art[i].strokes.length); if (G.half > 1) return this.openGallery(); if (!l.length) return this.sketch();
+      G.mid = shuffle(l); this.go('ishow', 5500, this.sketch);
     }
+    openGallery() { this.go('ivote', this.s.voteTime * 1000, this.endVotes); }
     accuse(p, id) { const G = this.sp; if (this.phase !== 'ivote' || !this.inSpy(p) || id === p.id || !G.order.includes(id)) return; G.votes[p.id] = id; this.change(); this.checkDone(); }
     endVotes() {
       const G = this.sp, n = {}; Object.values(G.votes).forEach(i => { n[i] = (n[i] || 0) + 1; }); const top = Math.max(0, ...Object.values(n)), who = Object.keys(n).filter(i => n[i] === top);
@@ -464,7 +463,7 @@
     }
     spyView(me) {
       const G = this.sp, all = this.phase === 'ireveal' || this.phase === 'scores', out = all || this.phase === 'ilast', role = !this.inSpy(me) ? null : me.id === G.who ? 'imp' : 'crew';
-      return { cat: G.cat, role, word: role === 'crew' || all ? G.word.split('/')[0] : null, k: G.k, turn: this.phase === 'iclue' ? this.speaker() : null, lap: Math.floor(Math.max(0, G.k) / G.order.length) + 1, laps: G.laps, order: G.order, clues: G.clues, ink: !!G.art, done: !!me && !!G.done?.[me.id], vote: (me && G.votes[me.id]) || null,
+      return { cat: G.cat, role, word: role === 'crew' || all ? G.word.split('/')[0] : null, k: G.k, turn: this.phase === 'iclue' ? this.speaker() : null, lap: Math.floor(Math.max(0, G.k) / G.order.length) + 1, laps: G.laps, order: G.order, clues: G.clues, ink: !!G.art, half: G.half, done: !!me && !!G.done?.[me.id], vote: (me && G.votes[me.id]) || null,
         ...(out ? { who: G.who, name: G.name, caught: G.caught, votes: G.votes } : {}), ...(all ? { guess: G.guess, right: G.right } : {}) };
     }
 
@@ -638,7 +637,7 @@
     play() {
       if (this.fo) return this.go('fguess', this.s.photoTime * 1000, this.endPhoto);
       if (this.li) return this.go('lwrite', this.s.lieTime * 1000, this.openVote);
-      if (this.sp?.art) return this.go('idraw', this.s.fakeTime * 1000, this.openGallery);
+      if (this.sp?.art) return this.sketch();
       if (this.sp) return this.go('ilook', 10000, this.nextClue);
       let t = this.s[this.mode + 'Time']; if (this.joker === 'flash') t = Math.max(5, Math.round(t * .6));
       this.go('play', t * 1000, this.endPlay);
@@ -830,9 +829,8 @@
         case 'buzz': if (me) r.buzz(me); return;
         case 'say': { const e = me && r.say(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'ink': { const x = me && r.ink(me, m); if (x && !r.sp) r.conns.forEach(k => { if (k !== c) k.send(x); }); return; }
-        case 'inkall': if (r.dr && ['play', 'dreveal'].includes(r.phase)) c.send({ t: 'ink', o: 'all', s: r.dr.strokes }); else if (r.sp?.art) { if (r.phase === 'idraw') { if (me && r.inSpy(me)) c.send({ t: 'ink', o: 'all', s: r.sp.art[me.id].strokes }); } else if (['ivote', 'ireveal'].includes(r.phase)) c.send({ t: 'arts', a: Object.fromEntries(Object.entries(r.sp.art).map(([k, x]) => [k, x.strokes])) }); } return;
+        case 'inkall': if (r.dr && ['play', 'dreveal'].includes(r.phase)) c.send({ t: 'ink', o: 'all', s: r.dr.strokes }); else if (r.sp?.art) { if (r.phase === 'idraw') { if (me && r.inSpy(me)) c.send({ t: 'ink', o: 'all', s: r.sp.art[me.id].strokes }); } else if (r.phase === 'ishow') c.send({ t: 'arts', a: Object.fromEntries(r.sp.mid.map((id, i) => ['m' + i, r.sp.art[id].strokes])) }); else if (['ivote', 'ireveal'].includes(r.phase)) c.send({ t: 'arts', a: Object.fromEntries(Object.entries(r.sp.art).map(([k, x]) => [k, x.strokes])) }); } return;
         case 'sketched': return void (me && r.sketched(me));
-        case 'peekart': { const s = me && r.peekArt(me); if (s) c.send({ t: 'spied', s, id: r.sp.model }); return; }
         case 'swap': return void (me && r.swapWord(me));
         case 'guess': { const e = me && r.guess(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
         case 'ok': if (me && (m.gen === undefined || m.gen === r.gen)) r.ok(me); return;

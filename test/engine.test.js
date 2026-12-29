@@ -288,14 +288,15 @@ t('la voz nunca dice la palabra secreta antes de tiempo', () => {
   }
   r.destroy();
 });
-t('el impostor dibujado: todos a la vez, espiar a la mitad, galería y puntos', () => {
+t('el impostor dibujado: todos a la vez, vistazo a la mitad, galería y puntos', () => {
   const { h, tv, r, ps } = sala('fake', 3), L = [100, 100, 300, 300], got = new Map(); [tv, ...ps].forEach(c => { got.set(c, []); const f = c.send; c.send = m => { got.get(c).push(m); f?.call(c, m); }; });
-  h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', mode: 'fake' }); h.handle(tv, { t: 'start' }); const G = r.sp; G.word = 'ZZSECRETA'; r.spin(); r.play(); A.equal(r.phase, 'idraw'); A.equal(r.total, 60000);
+  h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', mode: 'fake' }); h.handle(tv, { t: 'start' }); const G = r.sp; G.word = 'ZZSECRETA'; r.spin(); r.play(); A.equal(r.phase, 'idraw'); A.equal(r.total, 30000);
   const con = id => ps.find(c => c.pid === id), imp = con(G.who), crew = G.order.filter(i => i !== G.who).map(con), of = (c, t) => got.get(c).filter(m => m.t === t); A.equal(r.view(imp.pid).sp.role, 'imp'); A.equal(r.view(crew[0].pid).sp.word, 'ZZSECRETA');
   for (const id of [imp.pid, null]) A.ok(!JSON.stringify(r.view(id, true)).includes('ZZSECRETA')); A.ok(!JSON.stringify(r.view(crew[0].pid).sp).includes('"who"')); A.ok(!globalThis.Voice.line(r.view(null, true))[1].includes('ZZ'));
-  h.handle(crew[0], { t: 'sketched' }); A.deepEqual(G.done, {}); h.handle(crew[0], { t: 'ink', p: L, n: true, c: 2 }); h.handle(crew[0], { t: 'ink', p: [400, 9999] }); A.deepEqual(G.art[crew[0].pid].strokes, [{ c: 2, w: 0, p: [...L, 400, 750] }]);
+  h.handle(crew[0], { t: 'ink', p: L, n: true, c: 2 }); h.handle(crew[0], { t: 'ink', p: [400, 9999] }); A.deepEqual(G.art[crew[0].pid].strokes, [{ c: 2, w: 0, p: [...L, 400, 750] }]);
   for (const c of [tv, imp, crew[1]]) A.equal(of(c, 'ink').length, 0); [tv, imp].forEach(c => h.handle(c, { t: 'inkall' })); A.equal(of(tv, 'ink').length, 0); A.equal(of(tv, 'arts').length, 0); A.deepEqual(of(imp, 'ink')[0].s, []); // nadie ve dibujos ajenos
-  h.handle(imp, { t: 'peekart' }); A.equal(of(imp, 'spied').length, 0); r.deadline = Date.now() + 29000; h.handle(crew[1], { t: 'peekart' }); A.equal(of(crew[1], 'spied').length, 0); h.handle(imp, { t: 'peekart' }); A.equal(of(imp, 'spied')[0].id, crew[0].pid);
+  h.handle(crew[0], { t: 'sketched' }); A.deepEqual(G.done, {}); r.next(); A.equal(r.phase, 'ishow'); h.handle(crew[0], { t: 'ink', o: 'clear' }); A.equal(G.art[crew[0].pid].strokes.length, 1); h.handle(imp, { t: 'inkall' }); A.deepEqual(Object.keys(of(imp, 'arts')[0].a), ['m0']); // a la mitad, todos los dibujos sin nombres
+  for (const id of [imp.pid, null]) A.ok(!JSON.stringify(r.view(id, true)).includes('ZZSECRETA')); r.next(); A.equal(r.phase, 'idraw'); A.equal(r.total, 30000); h.handle(crew[0], { t: 'inkall' }); A.equal(of(crew[0], 'ink')[0].s.length, 1);
   h.handle(crew[0], { t: 'sketched' }); h.handle(crew[0], { t: 'ink', o: 'clear' }); A.equal(G.art[crew[0].pid].strokes.length, 1); [imp, crew[1]].forEach(c => { h.handle(c, { t: 'ink', p: L, n: true }); h.handle(c, { t: 'sketched' }); }); A.equal(r.phase, 'ivote');
   h.handle(tv, { t: 'inkall' }); A.equal(Object.keys(of(tv, 'arts')[0].a).length, 3); A.ok(!JSON.stringify(r.view(imp.pid)).includes('ZZSECRETA'));
   crew.forEach(c => h.handle(c, { t: 'accuse', pid: imp.pid })); h.handle(imp, { t: 'accuse', pid: crew[0].pid }); A.equal(r.phase, 'ireveal'); A.equal(r.P(imp.pid).gain, 0); A.ok(crew.every(c => r.P(c.pid).gain === 100)); A.equal(r.view(null, true).sp.word, 'ZZSECRETA'); r.destroy();

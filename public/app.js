@@ -48,8 +48,7 @@ function onMsg(m) {
   else if (m.t === 'error') { busy = 0; toast(m.text); }
   else if (m.t === 'nope') { const e = $('#rs'); if (e) { e.classList.add('nope'); e.textContent = m.text; beep(220, .12); } }
   else if (m.t === 'ink') inkIn(m);
-  else if (m.t === 'arts') { arts = m.a; hang(); }
-  else if (m.t === 'spied') { const c = $('#spied'), t = $('#spt'); if (c) { drawOn(c, m.s); c.parentNode.classList.add('on'); t.dataset.on = 1; t.textContent = 'Dibujo de ' + (P(m.id)?.name || 'alguien'); } }
+  else if (m.t === 'arts') { arts = m.a; const d = $('#mid'), l = Object.keys(arts); if (d) { d.style.setProperty('--n', cols(l.length)); d.innerHTML = l.map(i => `<div><canvas data-art="${i}" width="640" height="480" role="img" aria-label="Dibujo"></canvas></div>`).join(''); } hang(); if (d) fit(); }
   else if (m.t === 'seen') store.set('seen', m.u);
   else if (m.t === 'photo') photoIn(m.src);
   else if (m.t === 'photook') { $('#phd')?.close(); toast('¡Foto lista!'); }
@@ -280,25 +279,25 @@ const iclue = () => { const G = S.sp, mine = G.turn === S.me; return `${timer()}
 // El impostor dibujado
 const sketching = () => S?.phase === 'idraw' && !!S.sp?.role && !S.sp.done;
 const idraw = () => { const G = S.sp;
-  if (!S.me || !G.role) return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><h1 class="pop">¡Todos a dibujar!</h1><h2>El tema es ${h(G.cat)}</h2><h3>${S.me ? 'Entras en la próxima ronda.' : 'Dibujen en su celular, sin letras ni números. Alguien no sabe qué es.'}</h3>${S.joker ? `<b>${JOK[S.joker]}</b>` : ''}<div class="secs" style="font-size:72px"></div>${people()}</div>`;
+  if (!S.me || !G.role) return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><h1 class="pop">${G.half > 1 ? '¡Terminen su dibujo!' : '¡Todos a dibujar!'}</h1><h2>El tema es ${h(G.cat)}</h2><h3>${S.me ? 'Entras en la próxima ronda.' : 'Dibujen en su celular, sin letras ni números. Alguien no sabe qué es.'}</h3>${S.joker ? `<b>${JOK[S.joker]}</b>` : ''}<div class="secs" style="font-size:72px"></div>${people()}</div>`;
   if (G.done) return `${timer()}<div class="wrap mid"><h2 class="pop">¡Dibujo guardado!</h2><p>Que nadie vea tu celular.</p>${canvas()}<div class="secs"></div>${people()}</div>`;
   const imp = G.role === 'imp';
-  return `${timer()}<div class="wrap draw"><div class="row between" style="flex-wrap:nowrap"><div><small>${imp ? `Tema: ${h(G.cat)}. Disimula` : 'Dibuja en secreto, sin letras:'}</small><h2 style="font-size:26px">${imp ? 'Eres el impostor' : h(G.word)}</h2></div>${imp ? '<div class="spybox"><canvas id="spied" width="480" height="360" role="img" aria-label="Dibujo que espías"></canvas><small id="spt"></small></div>' : ''}<div class="secs"></div></div>${canvas()}${tools()}<button class="btn go" data-a="sketched">¡Listo!</button></div>`; };
-let arts = {};
+  return `${timer()}<div class="wrap draw"><div class="row between" style="flex-wrap:nowrap"><div><small>${imp ? `Tema: ${h(G.cat)}. Disimula` : 'Dibuja en secreto, sin letras:'}</small><h2 style="font-size:26px">${imp ? 'Eres el impostor' : h(G.word)}</h2></div><div class="secs"></div></div>${canvas()}${tools()}${G.half > 1 ? '<button class="btn go" data-a="sketched">¡Listo!</button>' : '<p style="text-align:center;font-weight:800">A la mitad verán los dibujos de todos.</p>'}</div>`; };
+let arts = {}; const cols = n => n < 5 ? n : n < 7 ? 3 : n < 9 ? 4 : n < 11 ? 5 : 6;
 function drawOn(c, l) { const g = c.getContext('2d'), k = c.width / 1000; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.setTransform(k, 0, 0, k, 0, 0); l.forEach(x => stripe(g, x, 0)); }
 const hang = () => app.querySelectorAll('canvas[data-art]').forEach(c => drawOn(c, arts[c.dataset.art] || []));
 // Todos los dibujos juntos. En la votación, cada dibujo es el botón para votar.
 const gallery = () => { const G = S.sp, end = S.phase === 'ireveal', by = {}; if (end) Object.entries(G.votes).forEach(([a, b]) => (by[b] ||= []).push(pn(a)));
-  const n = G.order.filter(P).length; return `<div class="gal" style="--n:${n < 5 ? n : n < 7 ? 3 : n < 9 ? 4 : n < 11 ? 5 : 6}">${G.order.filter(P).map(i => { const can = !end && G.role && i !== S.me, in_ = `<canvas data-art="${i}" width="640" height="480" role="img" aria-label="Dibujo de ${pn(i)}"></canvas><span>${face(P(i).av)}<b>${pn(i)}</b></span>${end ? `<small>${by[i] ? 'Votaron: ' + by[i].join(', ') : 'Sin votos'}</small>` : i === S.me ? '<small>Tu dibujo</small>' : ''}`; return can ? `<button data-a="accuse" data-id="${i}" aria-pressed="${G.vote === i}">${in_}</button>` : `<div class="${end && i === G.who ? 'imp' : ''}">${in_}</div>`; }).join('')}</div>`; };
+  const n = G.order.filter(P).length; return `<div class="gal" style="--n:${cols(n)}">${G.order.filter(P).map(i => { const can = !end && G.role && i !== S.me, in_ = `<canvas data-art="${i}" width="640" height="480" role="img" aria-label="Dibujo de ${pn(i)}"></canvas><span>${face(P(i).av)}<b>${pn(i)}</b></span>${end ? `<small>${by[i] ? 'Votaron: ' + by[i].join(', ') : 'Sin votos'}</small>` : i === S.me ? '<small>Tu dibujo</small>' : ''}`; return can ? `<button data-a="accuse" data-id="${i}" aria-pressed="${G.vote === i}">${in_}</button>` : `<div class="${end && i === G.who ? 'imp' : ''}">${in_}</div>`; }).join('')}</div>`; };
 const artVote = () => { const G = S.sp, n = S.players.filter(p => p.done).length; return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}" style="justify-content:flex-start"><div class="row wide between"><b>Discutan en voz alta</b><div class="secs"></div></div><h2>¿Qué dibujo no encaja?</h2>${G.role ? `<p>${G.vote ? 'Voto guardado. Puedes cambiarlo hasta que voten todos.' : 'Toca el dibujo de quien creas que es el impostor.'}</p>` : `<h3>${S.me ? '' : 'Voten en su celular. '}Votos: ${n} de ${G.order.filter(P).length}</h3>`}${gallery()}</div>`; };
-setInterval(() => { if (!sketching() || S.sp.role !== 'imp') return; const t = $('#spt'), w = Math.ceil((end - performance.now() - S.total / 2) / 1000); if (t && !t.dataset.on) t.textContent = w > 0 ? `Espías en ${w}` : 'Buscando…'; net.send({ t: 'peekart' }); }, 1000);
+const ishow = () => { const n = S.players.length; return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}" style="justify-content:flex-start"><div class="row wide between"><h2>¡Miren todos!</h2><div class="secs"></div></div><div class="gal" id="mid" style="--n:${cols(n)}"></div><p>Enseguida siguen dibujando.</p></div>`; };
 const ivote = () => { if (S.sp.ink) return artVote(); const G = S.sp, can = !!G.role, n = S.players.filter(p => p.done).length; return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}" style="justify-content:flex-start"><div class="row wide between"><b>Discutan en voz alta</b><div class="secs"></div></div><h2>¿Quién es el impostor?</h2>${hints()}${can ? `<div class="sus">${G.order.filter(i => i !== S.me && P(i)).map(i => `<button data-a="accuse" data-id="${i}" aria-pressed="${G.vote === i}">${face(P(i).av)}<b>${pn(i)}</b></button>`).join('')}</div><p>${G.vote ? 'Voto guardado. Puedes cambiarlo hasta que voten todos.' : 'Toca a quien creas que está fingiendo.'}</p>${secret()}` : `<h3>${S.me ? '' : 'Voten en su celular. '}Votos: ${n} de ${G.order.length}</h3>`}</div>`; };
 const ilast = () => { const G = S.sp; return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><h2 class="pop">¡Atraparon a ${h(G.name)}!</h2>${G.role === 'imp' ? '<h3>Última oportunidad: ¿cuál era la palabra?</h3><form id="uf" autocomplete="off" class="duo wide" style="grid-template-columns:1fr auto"><input id="ua" maxlength="60" aria-label="La palabra secreta" placeholder="La palabra era…" autocorrect="off" enterkeyhint="send"><button class="btn go" style="min-height:58px">Enviar</button></form>' : '<h3>Era el impostor. Si adivina la palabra, se lleva puntos</h3>'}<p>Tema: ${h(G.cat)}</p>${hints()}<div class="secs"></div></div>`; };
 const ireveal = () => { const G = S.sp, my = P(S.me), by = {}; Object.entries(G.votes).forEach(([a, b]) => (by[b] ||= []).push(pn(a))); return `${timer()}<div class="wrap mid ${S.me ? '' : 'tv'}"><h2 class="pop">${G.caught ? (G.right ? `¡${h(G.name)} adivinó la palabra!` : `¡Atraparon a ${h(G.name)}!`) : `¡${h(G.name)} les engañó!`}</h2><h3>${G.caught ? '' : 'Era el impostor. '}La palabra era: ${h(G.word)}</h3>${G.guess && !G.right ? `<p>${h(G.name)} dijo “${h(G.guess)}”</p>` : ''}${my?.gain ? `<div class="banner pop">+${my.gain}</div>` : ''}${G.ink ? gallery() : ''}<div class="hints" ${G.ink ? 'hidden' : ''}>${Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([id, l]) => `<div class="${id === G.who ? 'imp' : ''}">${P(id) ? face(P(id).av) : ''}<span><small>Votaron por ${pn(id)}: ${l.length}</small>${l.join(', ')}</span></div>`).join('') || '<p>Nadie votó.</p>'}</div>${stk()}</div>`; };
 
 /* ---------- Dibuja y adivina ---------- */
 const INKS = [['#2b1038', 'Negro'], ['#e11d48', 'Rojo'], ['#1d5fd0', 'Azul'], ['#15803d', 'Verde'], ['#f59e0b', 'Amarillo'], ['#7c4a1e', 'Café'], ['#ec5fa8', 'Rosado'], ['#ffffff', 'Borrador']], NIB = [7, 16, 34];
-let ink = [], pen = { c: 0, w: 1 }, stroke = null, pend = [], fresh_ = false;
+let inked = false, ink = [], pen = { c: 0, w: 1 }, stroke = null, pend = [], fresh_ = false;
 const nib = x => x.c === 7 ? NIB[x.w] * 2 : NIB[x.w];
 function line(x, from) {
   const g = $('#cv')?.getContext('2d'); if (!g) return; g.setTransform(1.6, 0, 0, 1.6, 0, 0); stripe(g, x, from);
@@ -309,7 +308,7 @@ function stripe(g, x, from) {
 }
 function repaint() { const c = $('#cv'); if (!c) return; const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); ink.forEach(x => line(x, 0)); }
 function inkIn(m) {
-  if (m.o === 'all') { if ((S?.dr?.mine || S?.sp?.ink) && ink.length) return; ink = m.s.map(x => ({ ...x, p: [...x.p] })); return repaint(); }
+  if (m.o === 'all') { if (S?.sp?.ink ? inked : S?.dr?.mine && ink.length) return; ink = m.s.map(x => ({ ...x, p: [...x.p] })); return repaint(); }
   if (m.o === 'clear') { ink = []; return repaint(); }
   if (m.o === 'undo') { ink.pop(); return repaint(); }
   if (m.n || !ink.length) { ink.push({ c: m.c, w: m.w, p: [...m.p] }); return line(ink.at(-1), 0); }
@@ -319,7 +318,7 @@ function flush() { if (!pend.length || !stroke) return; net.send({ t: 'ink', p: 
 setInterval(flush, 60);
 const spot = e => { const b = $('#cv').getBoundingClientRect(); return [Math.round(Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)) * 1000), Math.round(Math.min(1, Math.max(0, (e.clientY - b.top) / b.height)) * 750)]; };
 const lift = () => { flush(); stroke = null; };
-app.addEventListener('pointerdown', e => { if (e.target.id !== 'cv' || stroke || !(sketching() || S?.dr?.mine && S.phase === 'play')) return; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch {} const p = spot(e); stroke = { ...pen, id: e.pointerId, p }; ink.push(stroke); pend = [...p]; fresh_ = true; line(stroke, 0); $('#swap')?.remove(); });
+app.addEventListener('pointerdown', e => { if (e.target.id !== 'cv' || stroke || !(sketching() || S?.dr?.mine && S.phase === 'play')) return; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch {} const p = spot(e); stroke = { ...pen, id: e.pointerId, p }; ink.push(stroke); inked = true; pend = [...p]; fresh_ = true; line(stroke, 0); $('#swap')?.remove(); });
 app.addEventListener('pointermove', e => { if (!stroke || e.pointerId !== stroke.id || !$('#cv')) return; for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = spot(x), n = stroke.p.length; if (Math.hypot(p[0] - stroke.p[n - 2], p[1] - stroke.p[n - 1]) < 4) continue; stroke.p.push(...p); pend.push(...p); line(stroke, n); } });
 ['pointerup', 'pointercancel'].forEach(t => app.addEventListener(t, e => { if (stroke && e.pointerId === stroke.id) lift(); }));
 const canvas = () => `<canvas id="cv" width="1600" height="1200" class="${sketching() || S.dr?.mine && S.phase === 'play' ? 'mine' : ''}" role="img" aria-label="${S.dr ? 'Dibujo de ' + h(S.dr.name) : 'Tu dibujo'}"></canvas>`;
@@ -394,7 +393,7 @@ function final() {
 }
 const saved = () => { const last = S.round >= S.rounds; return `<div class="wrap mid ${S.me ? '' : 'tv'}"><h2 class="pop">${last ? '¡Terminaron las rondas!' : '¡Respuestas guardadas!'}</h2><p>${last ? 'Ahora sí, a ver cómo les fue.' : 'Los resultados salen al final. ¡Sigan!'}</p>${stk()}</div>`; };
 const gintro = () => `<div class="wrap mid ${S.me ? '' : 'tv'}"><h1 class="pop">¡Hora de los resultados!</h1><p style="font-size:22px">${S.pend === 1 ? 'Revisen la ronda' : `Revisen las ${S.pend} rondas`} y descubran quién gana.</p>${stk()}</div>`;
-const VIEWS = { pot, nask, nplay, nbet, nreal, nshow, jwrite, jread, jvote, jend, tintro, tread, tplay, tout, tend, fintro, fguess, freveal, lwrite, lvote, lshow, lend, saved, gintro, ilook, idraw, iclue, ivote, ilast, ireveal, dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
+const VIEWS = { pot, nask, nplay, nbet, nreal, nshow, jwrite, jread, jvote, jend, tintro, tread, tplay, tout, tend, fintro, fguess, freveal, lwrite, lvote, lshow, lend, saved, gintro, ilook, idraw, ishow, iclue, ivote, ilast, ireveal, dreveal, buzz: buzzer, splay, steal: splay, sreveal, tally, wreview, intro, rreview, lobby, ready, spin, review, reveal: trivia, scores, final };
 // En la pantalla grande nadie va a bajar con el dedo: si algo no cabe, se encoge hasta que quepa.
 function fit() {
   const w = $('.wrap'); if (!w) return; w.style.zoom = w.style.maxWidth = ''; if (!bigScreen() || S.phase === 'lobby' || location.hash === '#admin') return;
@@ -407,7 +406,7 @@ function paint() {
   music(); vozNow();
   if (location.hash === '#admin') { if (key !== 'admin') { key = 'admin'; Admin.open(app, h, toast); } return; }
   if (page === 'home' || !S) { key = 'home'; app.innerHTML = home(); return; }
-  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain && !S.sv && !S.dr, drw = S.phase === 'play' && !!S.dr, sv = S.phase === 'splay' || S.phase === 'steal', ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.phase === 'iclue' ? '-' + S.sp.k : S.phase === 'idraw' ? '-' + S.sp.done : S.ne ? `-${S.ne.mine ?? ''}-${S.ne.bet ?? ''}` : S.jo ? `-${S.jo.k}${S.jo.mine ? 'm' : ''}${S.jo.vote ?? ''}` : S.la ? `-${S.la.k}-${S.la.pick ?? ''}` : S.li ? `-${S.li.k}${S.li.mine ? 'm' : ''}${S.li.vote ?? ''}` : '') + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
+  const writing = ['play', 'grace', 'closing'].includes(S.phase) && !S.q && !S.ros && !S.rain && !S.sv && !S.dr, drw = S.phase === 'play' && !!S.dr, sv = S.phase === 'splay' || S.phase === 'steal', ros = S.phase === 'play' && !!S.ros, rain = S.phase === 'play' && !!S.rain, k = ros || rain ? 'r' + S.round + '-' + (S.ros || S.rain).k : writing ? 'w' + S.round : S.phase + S.round + (S.phase === 'iclue' ? '-' + S.sp.k : S.phase === 'idraw' ? `-${S.sp.half}-${S.sp.done}` : S.ne ? `-${S.ne.mine ?? ''}-${S.ne.bet ?? ''}` : S.jo ? `-${S.jo.k}${S.jo.mine ? 'm' : ''}${S.jo.vote ?? ''}` : S.la ? `-${S.la.k}-${S.la.pick ?? ''}` : S.li ? `-${S.li.k}${S.li.mine ? 'm' : ''}${S.li.vote ?? ''}` : '') + (S.review?.i ?? '') + (S.rain?.g?.i ?? '');
   const isNew = k !== key, was = key; key = k;
   if (writing && !isNew) return patch();
   if (ros && !isNew) return roscoPatch();
@@ -420,7 +419,7 @@ function paint() {
   if (S.la && !isNew) { const pp = $('#people'); if (pp) pp.outerHTML = lasts(); return; }
   if (S.phase === 'idraw' && !isNew) { const pp = $('#people'); if (pp) pp.outerHTML = people(); return; }
   if (S.phase === 'fguess' && !isNew) return fotoPatch();
-  if (['freveal', 'lshow', 'lend', 'dreveal', 'ilook', 'iclue', 'ilast', 'ireveal'].includes(S.phase) && !isNew) return;
+  if (['freveal', 'lshow', 'lend', 'dreveal', 'ilook', 'ishow', 'iclue', 'ilast', 'ireveal'].includes(S.phase) && !isNew) return;
   if (S.phase === 'reveal' && !isNew) { const o = $('#okb'); if (o) o.outerHTML = okbtn(); return; }
   if (S.phase === 'ready') peek = false;
   if (S.phase === 'spin' && !isNew) return;
@@ -439,7 +438,7 @@ function paint() {
     if (S.phase === 'final' && was !== 'home') tune(523, 659, 784, 1047, 784, 1047);
   }
   if (drw || S.phase === 'dreveal') { if (drw) ink = []; stroke = null; pend = []; repaint(); if (drw) { drawPatch(); $('#ga')?.focus(); if (S.dr.mine || S.dr.can) buzz([80, 60, 80]); } else if (S.dr.solved.length) tune(523, 659, 784); net.send({ t: 'inkall' }); }
-  if (S.sp?.ink) { if (isNew) { stroke = null; pend = []; if (S.phase === 'idraw' && !S.sp.done) ink = []; if (S.phase === 'ready' || S.phase === 'idraw') arts = {}; if (S.phase === 'idraw' && S.sp.role) { repaint(); if (!S.sp.done) buzz([80, 60, 80]); } net.send({ t: 'inkall' }); } hang(); }
+  if (S.sp?.ink) { if (isNew) { stroke = null; pend = []; inked = false; if (S.phase === 'idraw' && S.sp.half < 2) ink = []; if (S.phase === 'ready' || S.phase === 'idraw') arts = {}; if (S.phase === 'idraw' && S.sp.role) { repaint(); if (!S.sp.done) buzz([80, 60, 80]); } net.send({ t: 'inkall' }); } hang(); }
   if (S.ne && isNew) {
     $('#naq')?.focus(); if ((S.phase === 'nask' || S.phase === 'nreal') && S.ne.who === S.me && S.me || S.phase === 'nplay' && $('#kp') || S.phase === 'nbet' && S.me && S.ne.bet === null) buzz([80, 60, 80]); if (S.phase === 'nplay' && S.ne.mine === null) tune(440, 587);
     if (S.phase === 'nshow' && S.ne.n !== null && S.ne.vals.length) { for (let t = 0, g = 90; t < 4100; t += g, g *= 1.09) spinT.push(setTimeout(() => beep(500 + t / 10, .04, 'square', .05), t)); spinT.push(setTimeout(() => { !S.me || P(S.me).gain ? tune(523, 659, 784, 1047) : tune(330, 260); buzz(60); }, 4300)); }
