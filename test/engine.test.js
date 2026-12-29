@@ -277,6 +277,14 @@ t('sin pasos de más: el pozo sin apostadores empieza solo y la última ronda va
 });
 t('la voz lee solo lo que se ve en la pantalla grande', () => {
   require('../public/voice.js'); const { h, tv, r } = sala('trivia', 3), V = globalThis.Voice, line = () => V.line({ ...r.view(null, true) });
-  h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', late: false }); h.handle(tv, { t: 'start' }); A.equal(line(), null); r.spin(); r.play(); A.ok(line()[1].startsWith(r.q.text)); r.endPlay(); A.ok(line()[1].endsWith(r.q.options[r.q.correct]));
+  h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', late: false }); h.handle(tv, { t: 'start' }); A.match(line()[1], /^Le toca girar a /); r.spin(); r.play(); A.ok(line()[1].startsWith(r.q.text)); r.endPlay(); A.ok(line()[1].endsWith(r.q.options[r.q.correct]));
   A.equal(V.line({ phase: 'jwrite', jo: { text: 'Me gusta ___.' } })[1], 'Me gusta, espacio en blanco.'); A.equal(V.line({ phase: 'jread', jo: { text: '¿Y ___?', k: 0, opts: [{ t: 'tú' }] } })[1], '¿Y tú?'); r.destroy();
+});
+t('la voz nunca dice la palabra secreta antes de tiempo', () => {
+  const { h, tv, r } = sala('draw', 4), say = () => globalThis.Voice.line(r.view(null, true))?.[1] || '';
+  for (const mode of ['draw', 'spy', 'photo']) for (let i = 0; i < 25; i++) {
+    h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', mode, pics: 0 }); h.handle(tv, { t: 'start' }); const w = 'ZZSECRETA'; (r.dr || r.sp || r.fo).word = w; r.spin(); r.play();
+    A.ok(say()); for (let k = 0; k < 3 && !['dreveal', 'ireveal', 'freveal'].includes(r.phase); k++) { A.ok(!say().includes(w), mode + r.phase); r.next(); }
+  }
+  r.destroy();
 });
