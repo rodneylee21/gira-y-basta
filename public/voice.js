@@ -59,7 +59,7 @@
     if (p === 'ilast') return say(`¡Atraparon a ${S.sp.name}! Última oportunidad: ¿cuál era la palabra?`);
     if (p === 'ireveal') return say(`${S.sp.caught ? S.sp.right ? `¡${S.sp.name} adivinó la palabra!` : `¡Atraparon a ${S.sp.name}!` : `¡${S.sp.name} les engañó!`} La palabra era: ${S.sp.word}`);
     // Dibuja y adivina, y Foto misteriosa
-    if (p === 'play' && S.dr) return say(`Dibuja ${S.dr.name}. ¿Qué es?`);
+    if (p === 'play' && S.dr) return say(`Dibuja ${S.dr.name}. ${S.dr.cat ? `El tema es ${S.dr.cat}. ` : ''}¿Qué es?`);
     if (p === 'dreveal') return say(`Era: ${S.dr.word}`);
     if (p === 'fguess') return say(`¿Qué o quién sale en la foto? ${S.fo.theme}`);
     if (p === 'freveal') return say(`Era: ${S.fo.word}`);

@@ -179,7 +179,9 @@ t('contenido sin repetidos, con mucho del Ecuador, y memoria de lo que ya salió
   const { norm } = require('../public/engine.js'), c = cleanContent(DEFAULT_CONTENT), key = { questions: 'text', clues: 'text', surveys: 'text', about: 'text', lies: 'text', draws: 'word', secrets: 'word', categories: 'name' };
   for (const k in key) { A.equal(c[k].length, DEFAULT_CONTENT[k].length, k); A.equal(new Set(DEFAULT_CONTENT[k].map(x => x.id)).size, c[k].length, k); A.equal(new Set(c[k].map(x => norm(x[key[k]]))).size, c[k].length, k); }
   A.ok(c.questions.filter(q => /Ecuador|ecuatorian/.test(q.theme)).length >= 200); A.ok(new Set(c.questions.map(q => q.theme)).size <= 24); c.questions.forEach(q => A.equal(new Set(q.options.map(norm)).size, 4, q.text));
-  const old = { ...c, v: 7, surveys: c.surveys.slice(1, 60), draws: c.draws.slice(0, 180) }, u = cleanContent(require('../public/content.js').upgrade(old)); A.equal(u.surveys.length, c.surveys.length - 1); A.equal(u.draws.length, c.draws.length);
+  const old = { ...c, v: 7, surveys: c.surveys.slice(1, 60), draws: [{ id: 'd1', word: 'Escalera eléctrica' }, { id: 'x9', word: 'Mía' }] }, u = cleanContent(require('../public/content.js').upgrade(old)); A.equal(u.surveys.length, c.surveys.length - 1); A.equal(u.draws.length, c.draws.length + 1); A.equal(u.draws[0].word, 'Mía');
+  const { syllables } = require('../public/engine.js'); for (const [w, n] of [['León', 2], ['País', 2], ['Queso', 2], ['Rey', 1], ['Guineo', 3], ['Piano', 2], ['Zapato', 3], ['Yoyo', 2], ['Monstruo', 2], ['Oveja', 3]]) A.equal(syllables(w), n, w);
+  c.draws.forEach(x => A.ok(x.cat && syllables(x.word.split('/')[0]) < 3, x.word)); A.ok(new Set(c.draws.map(x => x.cat)).size >= 30);
   const h = new Hub(() => c), m = [], conn = { send: o => m.push(o) }, bad = '<x> ' + 'z'.repeat(40), qs = c.questions.slice(1).map(q => q.id).join(' ');
   h.handle(conn, { t: 'create', seen: { qs: qs + ' ' + bad, clues: 7, otro: 'x' } }); const r = h.rooms.get(m[0].code); A.equal(r.used.qs.size, 527); r.addPlayer('Ana', 0); r.configure({ mode: 'trivia', rounds: 3 }); r.start(); A.equal(r.q.text, c.questions[0].text);
   h.handle(conn, { t: 'seen' }); const s = m.at(-1); A.equal(s.t, 'seen'); A.equal(s.u.qs.split(' ').length, 528); A.ok(JSON.stringify({ t: 'create', seen: Object.fromEntries(Object.entries(key).map(([k]) => [k, c[k].map(x => x.id).join(' ')])) }).length < 16000); r.destroy();
@@ -195,7 +197,7 @@ t('el último en pie: elimina, todos fallan, muerte súbita, puntos y secreto', 
   r.skip(); r.nextRound(); A.equal(r.la.ids.length, 4); r.skip(); r.skip(); r.remove(a.id); r.remove(b.id); r.remove(c.id); r.closeLast(); r.skip(); A.equal(r.phase, 'tend'); r.destroy();
   const e = party('last', 3); for (let i = 0; i < 3; i++) { e.skip(); e.skip(); e.closeLast(); A.equal(e.la.k, i + 1); } e.skip(); A.equal(e.phase, 'tend'); A.equal(e.la.win.length, 3); e.destroy();
   const m = party('last', 3, { level: 2 }); m.skip(); m.players.forEach(p => m.setOn(p.id, false)); m.closeLast(); m.skip(); A.equal(m.phase, 'tend'); m.destroy();
-  const u = cleanContent(require('../public/content.js').upgrade({ ...cleanContent(DEFAULT_CONTENT), v: 8, traps: undefined, draws: DEFAULT_CONTENT.draws.slice(5) })); A.equal(u.traps.length, D.length); A.equal(u.draws.length, DEFAULT_CONTENT.draws.length - 5);
+  const u = cleanContent(require('../public/content.js').upgrade({ ...cleanContent(DEFAULT_CONTENT), v: 8, traps: undefined })); A.equal(u.traps.length, D.length);
 });
 t('completa la frase: anónimo hasta el final, votos, empate y puntos', () => {
   const D = DEFAULT_CONTENT.phrases; A.ok(D.length >= 110); A.equal(cleanContent(DEFAULT_CONTENT).phrases.length, D.length); A.equal(new Set(D.map(q => q.text)).size, D.length); for (const l of [1, 2, 3]) A.ok(D.filter(q => q.lv === l).length >= 25); D.forEach(q => A.ok(!/___.*___/.test(q.text)));

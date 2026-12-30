@@ -69,7 +69,7 @@
       if (room.phase === 'ilast' && room.P(G.who)?.bot) at(5000, () => room.unmask(room.P(G.who), Math.random() < .35 ? G.word.split('/')[0] : 'Ni idea')); return;
     }
     const D = room.dr, drawer = D && room.P(D.who)?.bot;
-    if (drawer && room.phase === 'spin') { const k = Object.keys(DOODLES); D.word = k[Math.floor(Math.random() * k.length)]; return; }
+    if (drawer && room.phase === 'spin') { const k = room.getContent().draws.filter(x => DOODLES[x.word]), q = k[Math.floor(Math.random() * k.length)]; if (q) { D.word = q.word; D.cat = q.cat; } return; }
     if (room.phase !== 'play') return;
     if (D) {
       const T = room.total, r = Math.random, g = room.guessers(), human = D.team !== null && g.some(p => !p.bot);

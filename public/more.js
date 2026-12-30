@@ -438,11 +438,6 @@
 3|¿Qué le diría {n} a su jefe si pudiera?|Gracias|Quiero un aumento|Renuncio|Nada, mejor callar
 3|¿Qué le cuesta más decir a {n}?|Te quiero|Perdón|No|Necesito ayuda
 3|¿En qué gastaría {n} sus últimos 20 dólares?|Comida|Un regalo|Pasajes para ver a alguien|Los guardaría`;
-  const WORDS = {
-    1: 'Papa,Camarón,Piña,Pan,Queso,Taza,Cuchara,Olla,Gorra,Guantes,Botas,Peine/Peinilla,Cepillo de dientes,Jabón,Oso,León,Mono,Vaca,Chancho/Cerdo/Puerco,Gallina,Abeja,Hormiga,Rana/Sapo,Loro,Búho,Bandera,Canoa,Fogón,Papas fritas,Sandía,Coco,Palmera,Colibrí,Iguana',
-    2: 'Bolón,Humita,Guagua de pan,Colada morada,Canguil/Palomitas,Chifles,Espumilla,Poncho,Marimba,Rondador,Piquero de patas azules,Ballena jorobada,Lobo marino en una banca,Virgen del Panecillo,Teleférico,Cotopaxi,Sombrero de paja,Banda de pueblo,Chiva,Ecuavóley,Mercado,Vendedor ambulante,Ciclista,Arquero de fútbol,Árbitro,Quinceañera,Bautizo,Cajero automático,Panadero,Veterinario,Policía,Taxi,Patineta,Tatuaje,Espejo,Sombra,Espantapájaros,Dragón,Unicornio,Extraterrestre',
-    3: 'Chuchaqui/Resaca,Minga,Diablada de Píllaro,Mama Negra,Viuda del 31 de diciembre,Vaca loca,Comer doce uvas,Salir con maletas en Año Nuevo,Vuelta en chiva,Nariz del Diablo,Pailón del Diablo,Línea ecuatorial,Solitario George,Balsa manteña,Erupción,Feriado,Clásico del Astillero,Estar chiro,Suegra,Celos,Nostalgia,Insomnio,Dieta,Karaoke,Amigo secreto,Llegar tarde,Pedir la yapa'
-  };
   const SECRETS = {
     1: 'Comida ecuatoriana:Seco de pollo,Empanada de viento,Locro,Mote,Tigrillo,Chifles,Colada morada,Canguil\nCosas de la escuela:Cuaderno,Recreo,Uniforme,Pizarra,Regla,Lápiz,Lonchera,Director\nFrutas:Guineo,Piña,Sandía,Papaya,Naranjilla,Mango,Maracuyá,Coco\nRopa:Camiseta,Pantalón,Vestido,Gorra,Media,Bufanda,Corbata,Guante,Botas,Terno de baño\nJuguetes:Cometa,Trompo,Pelota,Muñeca,Yoyo,Carrito,Oso de peluche,Resbaladera,Columpio,Globo',
     2: 'Lugares del Ecuador:Mindo,Atacames,Quilotoa,Ambato,Loja,El Panecillo,Malecón 2000,El Cajas\nAnimales del Ecuador:Cóndor,Piquero de patas azules,Tortuga gigante,Lobo marino,Llama,Colibrí,Iguana,Oso de anteojos\nFiestas del Ecuador:Mama Negra,Inti Raymi,Fiestas de Quito,Año viejo,Diablada de Píllaro,Día de los Difuntos,Fiesta de las Flores,Carnaval de Guaranda\nMúsica:Salsa,Pasillo,Reguetón,Cumbia,Rock,Bachata,Karaoke,Concierto\nInstrumentos:Guitarra,Tambor,Flauta,Piano,Violín,Trompeta,Maracas,Acordeón,Arpa,Micrófono\nHerramientas:Martillo,Serrucho,Escalera,Destornillador,Pala,Brocha,Tijeras,Machete,Balde,Linterna\nBichos y mar:Araña,Mariposa,Caracol,Pulpo,Cangrejo,Medusa,Hormiga,Abeja,Ballena,Estrella de mar',
@@ -482,6 +477,6 @@
 2|Historia loca|En la Inglaterra de antes de los despertadores había gente que trabajaba ___|Despertando a otros/despertando gente/tocando ventanas|Contando ovejas;Vendiendo sueños;Apagando la luna
 2|Espacio y cuerpo|Un día en Venus dura más que un ___ en Venus|Año|Invierno;Eclipse;Siglo
 3|Espacio y cuerpo|Los astronautas dicen que el espacio huele a ___|Carne quemada/metal quemado/metal caliente/parrillada|Lavanda;Menta fría;Pan mojado`;
-  const MORE = { QUESTIONS, CLUES, CATEGORIES, SURVEYS, ABOUT, WORDS, SECRETS, LIES };
+  const MORE = { QUESTIONS, CLUES, CATEGORIES, SURVEYS, ABOUT, SECRETS, LIES };
   if (typeof module !== 'undefined') module.exports = MORE; else root.MORE = MORE;
 })(this);

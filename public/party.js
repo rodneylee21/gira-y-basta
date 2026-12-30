@@ -61,10 +61,40 @@
 3|¿A qué lugar volvería {n} sin pensarlo?|A la casa de su infancia|A un viaje inolvidable|A su colegio|A ninguno, mira hacia adelante
 3|¿Qué le da más paz a {n}?|El mar|El silencio|La música|Un abrazo
 3|¿Qué parte de su vida cambiaría {n} hoy?|El trabajo o estudio|El lugar donde vive|Su rutina|Nada`;
+  // Dibuja y adivina: tema:palabras, por nivel. Solo palabras de una o dos sílabas y fáciles de dibujar; con / van otras formas que también valen.
   const WORDS = {
-    1: 'Casa,Sol,Luna,Árbol,Flor,Pez,Gato,Perro,Estrella,Corazón,Nube,Lluvia,Barco,Avión,Carro/Auto,Bicicleta,Pelota/Balón,Globo,Helado,Pizza,Huevo,Manzana,Guineo/Banano/Plátano,Uvas,Zanahoria,Mesa,Silla,Cama,Puerta,Ventana,Llave,Reloj,Lentes/Gafas,Sombrero,Zapato,Camiseta,Mano,Ojo,Boca,Nariz,Oreja,Araña,Mariposa,Culebra/Serpiente,Caracol,Tortuga,Conejo,Pato,Elefante,Ratón,Torta/Pastel,Vela,Paraguas,Tijeras,Lápiz,Libro,Celular/Teléfono,Televisor/Tele/Televisión,Robot,Fantasma',
-    2: 'Volcán,Isla,Playa,Montaña,Cascada,Puente,Castillo,Iglesia,Escuela,Hospital,Semáforo,Tren,Helicóptero,Cohete,Submarino,Cóndor,Cuy,Llama,Tiburón,Pulpo,Ballena,Cangrejo,Pingüino,Jirafa,Cocodrilo,Dinosaurio,Bruja,Pirata,Payaso,Sirena,Princesa/Reina,Superhéroe,Doctor/Médico,Bombero,Futbolista,Astronauta,Guitarra,Tambor,Piano,Hamaca,Mochila,Escoba,Licuadora,Refrigerador/Refri/Nevera,Lavadora,Encebollado,Ceviche,Choclo/Maíz,Empanada,Piñata,Regalo,Árbol de Navidad,Año viejo/Monigote,Fuegos artificiales,Mapa,Tesoro,Brújula,Ancla,Cactus,Arcoíris',
-    3: 'Mitad del Mundo,Galápagos,Chimborazo,Carnaval,Baile,Matrimonio/Boda,Cumpleaños,Pesadilla/Mal sueño,Tráfico/Trancón,Terremoto/Temblor,Apagón,Mudanza,Fiesta sorpresa,Primer beso,Siesta,Chisme,Selfi/Selfie,Videollamada,Ascensor,Escalera eléctrica,Montaña rusa,Rueda moscovita/Rueda de la fortuna,Circo,Museo,Aeropuerto,Gimnasio,Peluquería,Dentista,Ladrón,Detective,Mago,Vampiro,Hombre lobo,Momia,Caperucita Roja,Pinocho,Ola gigante,Eclipse,Gravedad,Invierno,Hambre,Miedo,Vergüenza,Amor imposible,Mala suerte,Final de película,Fútbol,Surf,Pesca,Paracaídas,Campamento,Fogata,Asado/Parrillada,Encebollado con chifles,Sombrero de paja toquilla,Tortuga gigante,Lobo marino,Bus lleno,Fila del banco,Mamá con la chancla'
+    1: `Animales:Gato,Perro,Pez,Pato,Vaca,Oso,Mono,León,Ratón,Chancho/Cerdo/Puerco,Burro,Toro,Pollo,Gallo,Loro,Rana/Sapo,Pavo,Chivo
+Comida:Pan,Pizza,Queso,Huevo,Torta/Pastel,Sopa,Taco,Carne,Arroz,Papa
+Frutas y verduras:Uva/Uvas,Piña,Coco,Pera,Mango,Limón,Mora,Fresa/Frutilla,Ají,Col/Repollo
+El cielo:Sol,Luna,Nube,Rayo,Lluvia,Noche
+El cuerpo:Mano,Ojo,Boca,Pie,Diente/Muela,Pelo/Cabello,Dedo,Brazo,Pierna,Lengua,Nariz,Uña,Barba,Hueso
+La casa:Casa,Mesa,Silla,Cama,Puerta,Llave,Foco/Bombillo,Vela,Techo,Cuadro
+La cocina:Vaso,Taza,Plato,Olla,Jarra,Sartén,Horno,Copa
+Ropa:Gorra,Bota/Botas,Media/Medias,Guante/Guantes,Falda,Blusa,Lentes/Gafas,Bolso/Cartera
+Juguetes:Globo,Yoyo,Dado,Trompo,Balón/Pelota,Robot,Bloques/Legos
+Transporte:Carro/Auto,Bus/Autobús,Barco,Moto,Avión,Tren,Taxi,Nave/Nave espacial
+Naturaleza:Flor,Árbol,Hoja,Río,Mar,Fuego,Piedra,Palma/Palmera,Cactus,Rosa
+La escuela:Lápiz,Libro,Regla,Mapa,Crayón`,
+    2: `Animales salvajes:Tigre,Lobo,Zorro,Cebra,Cisne,Ciervo/Venado,Rata,Puma,Búho,Cuervo
+Bichos:Mosca,Grillo,Pulga,Piojo,Larva
+El mar:Pulpo,Delfín,Foca,Concha,Ancla,Ola,Red,Perla,Faro,Buzo,Orca,Muelle
+Paisajes:Volcán,Isla,Playa,Monte/Montaña,Cueva,Nieve,Lago,Bosque,Hongo
+Bebidas y dulces:Café,Té,Jugo,Leche,Hielo,Miel,Flan,Dona
+Personas:Rey,Reina,Bebé,Novia,Ladrón,Monja,Juez,Chef/Cocinero,Preso,Ninja,Mago
+Música:Piano,Tambor,Flauta,Arpa,Violín,Radio,Disco,Nota/Nota musical
+Deportes:Fútbol,Tenis,Surf,Golf,Yoga,Gol,Cancha,Arco,Pesas/Pesa,Judo,Remo,Casco
+Herramientas:Pala,Balde,Hacha,Clavo,Sierra/Serrucho,Brocha,Pico,Llanta,Cuerda/Soga,Rueda,Imán,Tabla
+Lugares:Cine,Parque,Granja,Banco,Circo,Puente,Torre,Cárcel,Hotel,Tienda,Choza,Carpa
+Del Ecuador:Bolón,Choclo/Maíz,Chifle/Chifles,Yuca,Maní,Poncho,Chiva,Cóndor,Cuy,Llama
+El baño:Jabón,Peine/Peinilla,Ducha,Papel/Papel higiénico,Agua
+Tecnología:Tele/Televisor/Televisión,Cable,Pila/Batería,Foto,Reloj,Botón,Dron`,
+    3: `Cuentos y monstruos:Dragón,Duende,Hada,Bruja,Momia,Monstruo,Genio,Diablo,Ángel,Zombi
+Fiestas:Baile,Boda/Matrimonio,Disfraz,Gorro,Banda,Premio,Brindis,Bingo,Carta
+Acciones:Beso,Salto,Siesta,Llanto,Risa,Choque,Grito,Pesca,Golpe,Robo
+Emociones:Miedo,Amor,Hambre,Sueño,Rabia/Enojo,Susto
+Clima:Viento,Frío,Calor,Trueno,Sombra
+La calle:Poste,Bache/Hueco,Farol,Kiosco,Fila/Cola,Multa
+Cosas curiosas:Bomba,Sobre,Cofre,Trampa,Jaula,Trono,Nudo,Caja,Flecha,Cruz,Nido,Tumba`
   };
   // El impostor: tema:palabras, por nivel
   const SECRETS = {
@@ -87,6 +117,6 @@ Naturaleza:Volcán,Arcoíris,Eclipse,Desierto,Cascada,Selva,Tormenta,Isla,Luna,N
   };
   const DEFAULT_SECRETS = Object.entries(SECRETS).flatMap(([lv, s]) => s.split('\n').flatMap(l => { const [cat, w] = l.split(':'); return w.split(',').map(word => ({ word, cat, lv: +lv })); })).map((x, i) => ({ id: 's' + (i + 1), ...x }));
   const DEFAULT_ABOUT = ABOUT.trim().split('\n').map((l, i) => { const [lv, text, ...options] = l.split('|'); return { id: 'k' + (i + 1), text, options, lv: +lv }; });
-  const DEFAULT_DRAWS = Object.entries(WORDS).flatMap(([lv, s]) => s.split(',').map(word => ({ word, lv: +lv }))).map((x, i) => ({ id: 'd' + (i + 1), ...x }));
+  const DEFAULT_DRAWS = Object.entries(WORDS).flatMap(([lv, s]) => s.split('\n').flatMap(l => { const [cat, w] = l.split(':'); return w.split(',').map(word => ({ word, cat, lv: +lv })); })).map((x, i) => ({ id: 'w' + (i + 1), ...x }));
   if (typeof module !== 'undefined') module.exports = { DEFAULT_ABOUT, DEFAULT_DRAWS, DEFAULT_SECRETS }; else Object.assign(root, { DEFAULT_ABOUT, DEFAULT_DRAWS, DEFAULT_SECRETS });
 })(this);

@@ -58,14 +58,14 @@
     const clues = arr(c.clues).slice(0, 5000).map(x => ({ id: id(x?.id), text: clean(x?.text, 160), answer: clean(x?.answer, 80), lv: lv(x) })).filter(x => x.text && /^[A-ZÑ]$/.test(letterOf(x.answer)));
     const surveys = arr(c.surveys).slice(0, 1000).map(x => ({ id: id(x?.id), text: clean(x?.text, 140), lv: lv(x), answers: arr(x?.answers).map(a => ({ t: clean(a?.t, 140), p: Math.min(100, Math.max(1, Math.round(Number(a?.p)) || 1)) })).filter(a => norm(a.t.split('/')[0])).slice(0, 8).sort((a, b) => b.p - a.p) })).filter(x => x.text && x.answers.length >= 3);
     const about = arr(c.about).slice(0, 1000).map(x => ({ id: id(x?.id), text: clean(x?.text, 140), lv: lv(x), options: [...new Set(arr(x?.options).map(o => clean(o, 70)).filter(Boolean))].slice(0, 4) })).filter(x => x.text && x.options.length >= 2);
-    const draws = arr(c.draws).slice(0, 2000).map(x => ({ id: id(x?.id), word: clean(x?.word, 80), lv: lv(x) })).filter(x => norm(x.word.split('/')[0]));
+    const draws = arr(c.draws).slice(0, 2000).map(x => ({ id: id(x?.id), word: clean(x?.word, 80), cat: clean(x?.cat, 24), lv: lv(x) })).filter(x => norm(x.word.split('/')[0]));
     const secrets = arr(c.secrets).slice(0, 2000).map(x => ({ id: id(x?.id), word: clean(x?.word, 80), cat: clean(x?.cat, 24), lv: lv(x) })).filter(x => norm(x.word.split('/')[0]) && x.cat);
     const lies = arr(c.lies).slice(0, 2000).map(x => ({ id: id(x?.id), theme: clean(x?.theme, 22) || 'General', text: clean(x?.text, 160), answer: clean(x?.answer, 120), fakes: arr(x?.fakes).map(f => clean(f, 50)).filter(Boolean).slice(0, 6), lv: lv(x) })).filter(x => x.text && norm(x.answer.split('/')[0]) && x.fakes.length >= 3);
     const traps = arr(c.traps).slice(0, 3000).map(x => ({ id: id(x?.id), text: clean(x?.text, 120), options: arr(x?.options).slice(0, 4).map(o => clean(o, 50)), lv: lv(x) })).filter(x => x.text && x.options.length === 4 && x.options.every(Boolean));
     const phrases = arr(c.phrases).slice(0, 2000).map(x => ({ id: id(x?.id), text: clean(x?.text, 160), lv: lv(x) })).filter(x => x.text.split('___').length === 2);
     const nums = arr(c.nums).slice(0, 2000).map(x => ({ id: id(x?.id), text: clean(x?.text, 140), n: cifra(x?.n), unit: clean(x?.unit, 20), lv: lv(x) })).filter(x => x.text && x.n !== null);
     const s = c.settings || {}, num = (k, d, a, b) => { const v = Math.round(Number(s[k])); return s[k] !== '' && s[k] != null && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
-    return { v: 11, letters, categories, questions, clues, surveys, about, draws, secrets, lies, traps, phrases, nums, settings: {
+    return { v: 12, letters, categories, questions, clues, surveys, about, draws, secrets, lies, traps, phrases, nums, settings: {
       nearTime: num('nearTime', 25, 10, 120), ptsNear: num('ptsNear', 100, 0, 1000),
       jokeTime: num('jokeTime', 50, 15, 180), jokeVote: num('jokeVote', 25, 10, 120), ptsJoke: num('ptsJoke', 50, 0, 500),
       lastTime: num('lastTime', 6, 3, 30), ptsLast: num('ptsLast', 200, 0, 1000),
@@ -104,6 +104,10 @@
 
   const AVS = 40; // cuántos personajes hay (avatars.js)
   const AWAY = 8000, NOHOST = 60e3; // cuánto se espera a quien tiene el turno, o a quien dirige, si se desconecta
+
+  // Cuenta sílabas en español: cada grupo de vocales es una, salvo que haya hiato (le-ón, pa-ís).
+  const syllables = t => String(t).toLowerCase().replace(/qu(?=[eiéí])/g, 'k').replace(/gu(?=[eiéí])/g, 'g').replace(/y(?![aeiouáéíóú])/g, 'i')
+    .split(/[^aeiouáéíóúü]+/).filter(Boolean).reduce((n, g) => { let k = 1; for (let i = 1; i < g.length; i++) if (/[aeoáéóíú]{2}/.test(g[i - 1] + g[i])) k++; return n + k; }, 0);
 
   class Room {
     constructor(code, getContent, onChange) {
@@ -228,6 +232,8 @@
       const L = this.cfg.level; if (!L) return items;
       for (let d = 0; d < 3; d++) { const l = items.filter(x => isFam(x.id) || Math.abs(x.lv - L) <= d); if (l.length >= min) return l; } return items;
     }
+    // Palabras para dibujar: las del grupo salen solo si son cortas, de una o dos sílabas.
+    drawable(c) { return this.leveled(c.draws.filter(x => !isFam(x.id) || syllables(x.word.split('/')[0]) < 3)); }
     // Categorías nuevas en cada ronda: van primero las que hace más tiempo no salen. Con nivel elegido, al menos la mitad son de ese nivel.
     classicSheet(c) {
       const L = this.cfg.level, all = c.categories.filter(x => x.classic), n = this.s.classicCount, old = this.shown ||= new Map(), rest = l => shuffle(l).sort((a, b) => (old.get(a.id) || 0) - (old.get(b.id) || 0)), ids = new Set();
@@ -283,7 +289,7 @@
       } else if (this.mode === 'know' || this.mode === 'draw') {
         const w = this.star(), names = this.live().map(p => p.name);
         if (this.mode === 'know') { const q = this.fresh(this.used.about, this.leveled(c.about), x => x.id); this.q = { who: w.id, name: w.name, lv: q.lv, text: q.text.replaceAll('{n}', w.name), options: q.options, correct: -1 }; }
-        else { const q = this.fresh(this.used.draws, this.leveled(c.draws), x => x.id), mates = !!this.cfg.teams && this.live().some(p => p !== w && p.team === w.team); this.dr = { who: w.id, name: w.name, team: mates ? w.team : null, word: q.word, lv: q.lv, strokes: [], n: 0, solved: [], tries: [], swapped: false }; }
+        else { const q = this.fresh(this.used.draws, this.drawable(c), x => x.id), mates = !!this.cfg.teams && this.live().some(p => p !== w && p.team === w.team); this.dr = { who: w.id, name: w.name, team: mates ? w.team : null, word: q.word, cat: q.cat, lv: q.lv, strokes: [], n: 0, solved: [], tries: [], swapped: false }; }
         this.wheels = [wheel(names, w.name)];
       } else if (this.mode === 'rosco') { this.buildRosco(c); this.letter = pick(this.ros.letters); this.wheels = [wheel(this.ros.letters, this.letter)];
         const s = this.ros.letters.indexOf(this.letter); this.ros.units.forEach(u => { u.cur = s; });
@@ -501,7 +507,7 @@
     }
     swapWord(p) {
       const D = this.dr; if (!this.canInk(p) || D.swapped || D.strokes.length) return;
-      const q = this.fresh(this.used.draws, this.leveled(this.getContent().draws), x => x.id); D.word = q.word; D.lv = q.lv; D.swapped = true; D.tries = []; this.change();
+      const q = this.fresh(this.used.draws, this.drawable(this.getContent()), x => x.id); D.word = q.word; D.cat = q.cat; D.lv = q.lv; D.swapped = true; D.tries = []; this.change();
     }
     guess(p, text) {
       const D = this.dr; text = clean(text, 60); if (!D || this.phase !== 'play' || !text || !this.guessers().includes(p) || D.solved.some(x => x.id === p.id)) return;
@@ -516,7 +522,7 @@
     }
     drawView(me) {
       const D = this.dr, mine = !!me && me.id === D.who, all = this.phase === 'dreveal' || this.phase === 'scores', w = D.word.split('/')[0];
-      return { who: D.who, name: D.name, team: D.team, lv: D.lv, mine, can: !!me && this.guessers().includes(me), solved: D.solved.map(x => x.id), tries: D.tries, swap: mine && !D.swapped, word: mine || all ? w : null, blanks: w.replace(/\S/g, '_') };
+      return { who: D.who, name: D.name, team: D.team, lv: D.lv, mine, can: !!me && this.guessers().includes(me), solved: D.solved.map(x => x.id), tries: D.tries, swap: mine && !D.swapped, word: mine || all ? w : null, cat: D.cat, blanks: w.replace(/\S/g, '_') };
     }
 
     /* 100 personas dicen: quien toca primero responde; a los tres errores el rival puede robar. */
@@ -897,6 +903,6 @@
       }
     }
   }
-  const api = { Room, Hub, cleanContent, cleanPack, morePack, fits, norm, letterOf, matches, findAnswer, uid, SPIN_MS, AVS };
+  const api = { Room, Hub, cleanContent, cleanPack, morePack, syllables, fits, norm, letterOf, matches, findAnswer, uid, SPIN_MS, AVS };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);

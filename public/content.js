@@ -123,7 +123,7 @@ Historia|¿Qué imperio tenía su capital en Cusco?|Inca|Azteca|Maya|Romano`;
     clues,
     surveys: plus(typeof module !== 'undefined' ? require('./surveys.js').DEFAULT_SURVEYS : root.DEFAULT_SURVEYS, 'e', rows(M.SURVEYS).map(([lv, text, ...a]) => ({ text, lv: +lv, answers: a.map(x => { const k = x.lastIndexOf(':'); return { t: x.slice(0, k), p: +x.slice(k + 1) }; }) }))),
     about: plus(P.DEFAULT_ABOUT, 'k', rows(M.ABOUT).map(([lv, text, ...options]) => ({ text, options, lv: +lv }))),
-    draws: plus(P.DEFAULT_DRAWS, 'd', Object.entries(M.WORDS).flatMap(([lv, s]) => s.split(',').map(word => ({ word, lv: +lv })))),
+    draws: P.DEFAULT_DRAWS,
     secrets: plus(P.DEFAULT_SECRETS, 's', Object.entries(M.SECRETS).flatMap(([lv, s]) => s.split('\n').flatMap(l => { const [cat, w] = l.split(':'); return w.split(',').map(word => ({ word, cat, lv: +lv })); }))),
     lies: plus(typeof module !== 'undefined' ? require('./lies.js').DEFAULT_LIES : root.DEFAULT_LIES, 'm', rows(M.LIES).map(([lv, theme, text, answer, f]) => ({ theme, text, answer, fakes: f.split(';'), lv: +lv }))),
     traps: typeof module !== 'undefined' ? require('./traps.js').DEFAULT_TRAPS : root.DEFAULT_TRAPS,
@@ -134,15 +134,17 @@ Historia|¿Qué imperio tenía su capital en Cusco?|Inca|Azteca|Maya|Romano`;
   };
   // Contenido guardado con una versión anterior: se conserva y se le suma solo lo que se agregó después.
   const SIZES = { 1: [12, 48, 100], 2: [18, 96, 220], 3: [39, 299, 382], 4: [39, 299, 382], 5: [39, 299, 382], 6: [39, 299, 382], 7: [39, 299, 382], 8: [71, 528, 502], 9: [71, 528, 502], 10: [71, 528, 502] }; // cuántas categorías, preguntas y pistas traía cada versión
-  const upgrade = c => {
-    if (!c || typeof c !== 'object' || c.v >= 11) return c;
+  // La versión 12 cambió las palabras de fábrica para dibujar por otras cortas; las que agregó el administrador se quedan.
+  const upgrade = c => { if (!c || typeof c !== 'object' || c.v >= 12) return c; const u = older(c), mine = (Array.isArray(c.draws) ? c.draws : []).filter(x => !/^d\d+$/.test(x?.id)), has = new Set(mine.map(x => x.word)); return { ...u, v: 12, draws: [...mine, ...DEFAULT_CONTENT.draws.filter(x => !has.has(x.word))] }; };
+  const older = c => {
+    if (c.v >= 11) return c;
     const D = DEFAULT_CONTENT, [nc, nq, np] = SIZES[c.v] || SIZES[1], arr = x => Array.isArray(x) ? x : [], add = (mine, all, old, k) => {
       const lv = new Map(all.map(x => [x[k], x.lv])), has = new Set(arr(mine).map(x => x[k]));
       return [...arr(mine).map(x => ({ lv: lv.get(x[k]) || 2, ...x })), ...all.slice(old).filter(x => !has.has(x[k]))];
     };
     const n = arr(c.categories).filter(x => x.classic).length;
     const more = (k, old, key) => Array.isArray(c[k]) ? add(c[k], D[k], c.v >= 8 ? Infinity : old, key) : D[k];
-    return { ...c, v: 11, nums: D.nums, traps: Array.isArray(c.traps) ? c.traps : D.traps, phrases: Array.isArray(c.phrases) ? c.phrases : D.phrases, surveys: more('surveys', 60, 'text'), about: more('about', 60, 'text'), draws: more('draws', 180, 'word'), secrets: more('secrets', 160, 'word'), lies: more('lies', 65, 'text'), settings: c.v ? c.settings : { ...c.settings, classicCount: Math.max(6, n) }, categories: add(c.categories, D.categories, nc, 'name'),
+    return { ...c, v: 11, nums: D.nums, traps: Array.isArray(c.traps) ? c.traps : D.traps, phrases: Array.isArray(c.phrases) ? c.phrases : D.phrases, surveys: more('surveys', 60, 'text'), about: more('about', 60, 'text'), secrets: more('secrets', 160, 'word'), lies: more('lies', 65, 'text'), settings: c.v ? c.settings : { ...c.settings, classicCount: Math.max(6, n) }, categories: add(c.categories, D.categories, nc, 'name'),
       questions: add(c.questions, D.questions, nq, 'text'), clues: Array.isArray(c.clues) ? add(c.clues, D.clues, np, 'text') : D.clues };
   };
   if (typeof module !== 'undefined') module.exports = { DEFAULT_CONTENT, upgrade };
