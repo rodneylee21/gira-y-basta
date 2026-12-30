@@ -52,11 +52,11 @@ t('niveles: cada juego usa el elegido y completa con el más cercano', () => {
   A.equal(c.questions.length, 528); c.questions.forEach(q => A.equal(new Set(q.options).size, 4, q.text));
   const themes = new Set(c.questions.map(q => q.theme)); for (const l of [1, 2, 3]) A.equal(new Set(c.questions.filter(q => q.lv === l).map(q => q.theme)).size, themes.size);
   for (const level of [1, 2, 3]) for (const mode of ['classic', 'quick', 'trivia', 'rosco']) {
-    const r = new Room('T', () => c, () => {}); for (let i = 0; i < 4; i++) r.addPlayer('J', i); r.configure({ mode, level, rounds: 30, teams: 2 }); r.start(); const seen = new Set(), sheet = r.cats;
+    const r = new Room('T', () => c, () => {}); for (let i = 0; i < 4; i++) r.addPlayer('J', i); r.configure({ mode, level, rounds: 30, teams: 2 }); r.start(); const seen = new Set(); let sheet = [];
     for (let i = 0; i < 12; i++) {
       if (r.q) { A.equal(r.q.lv, level); A.ok(!seen.has(r.q.text)); seen.add(r.q.text); }
       if (r.ros) r.ros.units.forEach(u => u.qs.forEach(q => A.equal(by('clues').get(q.text), level)));
-      if (mode === 'quick') A.equal(r.cats[0].lv, level); if (mode === 'classic') { A.equal(r.cats.length, 6); A.equal(r.cats, sheet); A.ok(r.cats.every(x => x.lv === level)); }
+      if (mode === 'quick') A.equal(r.cats[0].lv, level); if (mode === 'classic') { A.equal(r.cats.length, 6); A.ok(r.cats.every(x => !sheet.includes(x))); sheet = r.cats; A.ok(r.cats.filter(x => x.lv === level).length >= 3); A.ok(r.cats.every(x => Math.abs(x.lv - level) < 2)); }
       r.nextRound();
     } r.destroy();
   }

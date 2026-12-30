@@ -220,7 +220,7 @@
       this.stars = {}; this.order = this.cfg.mode === 'mix' ? shuffle(av.filter(m => this.live().length >= need(m))) : av.filter(m => m === this.cfg.mode);
       if (!this.order.length) return 'Falta contenido para este juego. Agrégalo en Administrar';
       if (!ok) { this.pot = null; this.back = 0; if (this.cfg.pot && this.live().filter(p => !p.bot).length > 1) { this.round = 0; this.pot = { base: this.cfg.pot, says: {} }; return this.go('pot', 0, null); } }
-      this.sheet = null; this.pend = []; this.grading = false; this.players = this.players.filter(p => p.on || this.pot?.says[p.id]);
+      this.pend = []; this.grading = false; this.players = this.players.filter(p => p.on || this.pot?.says[p.id]);
       this.players.forEach(p => { p.score = 0; p.gain = 0; }); this.round = 0; this.nextRound();
     }
     // Lo del nivel elegido; si no llega a `min`, se completa con el nivel más cercano.
@@ -228,9 +228,12 @@
       const L = this.cfg.level; if (!L) return items;
       for (let d = 0; d < 3; d++) { const l = items.filter(x => isFam(x.id) || Math.abs(x.lv - L) <= d); if (l.length >= min) return l; } return items;
     }
+    // Categorías nuevas en cada ronda: van primero las que hace más tiempo no salen. Con nivel elegido, al menos la mitad son de ese nivel.
     classicSheet(c) {
-      const L = this.cfg.level, all = c.categories.filter(x => x.classic), n = this.s.classicCount;
-      const best = L ? shuffle(all).sort((a, b) => Math.abs(a.lv - L) - Math.abs(b.lv - L)) : all, ids = new Set(best.slice(0, n).map(x => x.id)); return all.filter(x => ids.has(x.id));
+      const L = this.cfg.level, all = c.categories.filter(x => x.classic), n = this.s.classicCount, old = this.shown ||= new Map(), rest = l => shuffle(l).sort((a, b) => (old.get(a.id) || 0) - (old.get(b.id) || 0)), ids = new Set();
+      const add = (l, max) => { for (const x of rest(l)) if (ids.size < max) ids.add(x.id); };
+      if (L) { add(all.filter(x => x.lv === L), Math.ceil(n / 2)); add(all.filter(x => !ids.has(x.id) && Math.abs(x.lv - L) < 2), n); } add(all.filter(x => !ids.has(x.id)), n);
+      this.sheets = (this.sheets || 0) + 1; ids.forEach(i => old.set(i, this.sheets)); return all.filter(x => ids.has(x.id));
     }
     fresh(set, items, key = x => x) {
       let left = items.filter(x => !set.has(key(x)));
@@ -289,7 +292,7 @@
         this.letter = this.rain.units[0].letter; this.wheels = [wheel(c.letters, this.letter), wheel([...new Set(all.map(x => x.name))], cat.name)];
       } else {
         this.letter = this.fresh(this.used.letters, c.letters); this.wheels = [wheel(c.letters, this.letter)];
-        if (this.mode === 'classic') this.cats = this.sheet ||= this.classicSheet(c);
+        if (this.mode === 'classic') this.cats = this.classicSheet(c);
         else { const all = this.leveled(c.categories.filter(x => x.quick), 3), cat = this.fresh(this.used.cats, all, x => x.id); this.cats = [cat]; this.wheels.push(wheel([...new Set(all.map(x => x.name))], cat.name)); }
       }
       const live = this.live(), i = live.findIndex(p => p.id === this.lastTurn);
