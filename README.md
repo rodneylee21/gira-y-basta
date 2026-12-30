@@ -15,6 +15,6 @@ Juegos de fiesta con ruleta para TV y celular: Basta clásico, Basta ruleta, Tri
 
 ## Modo familia
 
-Los mensajes rápidos de un grupo van en `FAMILY_1_SAYS`, separados con `|`.
+Los mensajes rápidos de un grupo van en `FAMILY_1_SAYS`, separados con `|`. Para sumar cosas sin reescribir lo anterior, `FAMILY_1_MORE` es un JSON corto con listas de textos separados por `|`: `traps` y `quotes` (pregunta y 4 opciones, la correcta primero), `about`, `nums` (texto, cifra, unidad), `lies` (texto, verdad, mentiras), `phrases`, `things` (se pueden dibujar), `ideas` y `says`.
 
-Las preguntas privadas de un grupo no van en este repositorio. Se guardan en variables de entorno `FAMILY_1`, `FAMILY_2`…, cada una con un JSON: `{"name", "key", "traps", "questions", "phrases", "about", "secrets", "draws", "nums"}`. En la sala, el anfitrión las activa con la palabra clave (`key`); varios grupos pueden usar la misma, y `FAMILY_KEY` pone una sola clave para todos.
+Las preguntas privadas de un grupo no van en este repositorio. Se guardan en variables de entorno `FAMILY_1`, `FAMILY_2`…, cada una con un JSON: `{"name", "key", "traps", "questions", "phrases", "about", "secrets", "draws", "nums", "lies"}`. En la sala, el anfitrión las activa con la palabra clave (`key`); varios grupos pueden usar la misma, y `FAMILY_KEY` pone una sola clave para todos.

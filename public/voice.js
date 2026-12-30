@@ -1,9 +1,11 @@
-// La pantalla grande lee las preguntas en voz alta, con la voz en español que ya trae el navegador. No usa ningún servicio de fuera.
+// Lee las preguntas en voz alta en la pantalla grande (o en un celular, si no hay TV o la TV no puede hablar), con la voz en español que ya trae el navegador. No usa ningún servicio de fuera.
 (function (root) {
   const syn = root.speechSynthesis, blank = (t, fill) => t.replace(/\s*_{2,}\s*/g, fill ? ` ${fill} ` : ', espacio en blanco, ').replace(/[ ,]+([.?!]|$)/g, '$1'), list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join('; ') + '; o ' + a[a.length - 1];
-  let last = '', dead = !syn || !root.SpeechSynthesisUtterance, turn = 0, onTalk = () => {};
+  let last = '', turn = 0, onTalk = () => {}, onState = () => {}, keep, bad = '', woken = false, spoke = false; const dead = !syn || !root.SpeechSynthesisUtterance;
+  // bad: 'toque' si el navegador espera que toquen la pantalla, 'mudo' si se le pidió hablar y no lo hizo.
   const ORDER = [/^es[-_]EC/i, /^es[-_](419|MX|US|CO|PE)/i, /^es[-_](?!ES)/i, /^es/i];
-  function pickVoice() { const all = syn.getVoices(); for (const r of ORDER) { const l = all.filter(v => r.test(v.lang)); if (l.length) return l.find(v => /natural|google|neural/i.test(v.name)) || l[0]; } return all.length ? null : undefined; }
+  function pickVoice() { const all = syn.getVoices(); for (const r of ORDER) { const l = all.filter(v => r.test(v.lang)); if (l.length) return l.find(v => /natural|google|neural/i.test(v.name)) || l[0]; } return all.length ? null : undefined; } // null: hay voces, pero ninguna en español (por ahora: algunas llegan tarde)
+  const ok = () => !dead && !bad && pickVoice() !== null, fail = why => { bad = why; last = ''; stop(); onState(why); };
   // Qué se lee en cada pantalla: [identificador, texto]. Solo lo que ya se ve en la TV.
   const TEAM = ['Rojo', 'Azul', 'Verde', 'Morado'], and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1];
   function winner(S) {
@@ -73,17 +75,29 @@
   }
   function stop() { turn++; if (!dead) syn.cancel(); onTalk(false); }
   function say(text, wait = 0) {
-    if (dead) return; stop(); const v = pickVoice(), n = turn; if (v === null) { dead = true; return; } // hay voces, pero ninguna en español
-    setTimeout(() => { // tras cancelar, algunos navegadores necesitan un respiro
-      if (n !== turn) return; const u = new root.SpeechSynthesisUtterance(text.replace(/\p{Extended_Pictographic}/gu, '')); u.lang = v?.lang || 'es-MX'; if (v) u.voice = v; u.rate = 1.2;
-      u.onstart = () => n === turn && onTalk(true); u.onend = () => n === turn && onTalk(false);
-      u.onerror = e => { if (n === turn) onTalk(false); if (['language-unavailable', 'voice-unavailable', 'synthesis-unavailable'].includes(e.error)) dead = true; }; syn.speak(u);
-    }, 80 + wait);
+    if (!ok()) return; stop(); const n = turn, clean = text.replace(/\p{Extended_Pictographic}/gu, '');
+    const go = again => {
+      if (n !== turn) return; const u = keep = new root.SpeechSynthesisUtterance(clean), v = pickVoice(); let on = false, done = false; u.lang = v?.lang || 'es-MX'; if (v) u.voice = v; u.rate = 1.2;
+      const mine = () => n === turn && keep === u, end = () => { done = true; if (mine()) onTalk(false); };
+      u.onstart = () => { on = spoke = true; if (!mine()) return; onTalk(true); setTimeout(end, 5000 + clean.length * 120); }; // por si el navegador nunca avisa que terminó
+      u.onend = () => { on = true; end(); };
+      u.onerror = e => { if (!mine()) return; end(); if (e.error === 'not-allowed') fail('toque'); else if (!['interrupted', 'canceled'].includes(e.error)) retry(); };
+      const retry = () => { if (!mine()) return; keep = null; if (again) { syn.cancel(); setTimeout(go, 120, false); } else fail('mudo'); };
+      syn.resume?.(); syn.speak(u); setTimeout(() => { if (!on && !done && mine()) retry(); }, 3000); // no arrancó: se prueba otra vez y, si tampoco, que lea otra pantalla
+    };
+    setTimeout(go, 80 + wait, true); // tras cancelar, algunos navegadores necesitan un respiro
   }
   root.Voice = {
-    line, say, stop, ok: () => !dead && pickVoice() !== null, set talk(f) { onTalk = f; },
+    line, say, stop, ok, set talk(f) { onTalk = f; }, set state(f) { onState = f; },
+    // Con cada toque o tecla: los navegadores solo dejan hablar después de uno, y el iPhone pide además que la primera voz salga en ese toque.
+    wake() {
+      if (dead) return; const was = bad; if (bad === 'toque' || !woken) bad = ''; woken = true;
+      if (!spoke && !syn.speaking && !syn.pending) { const u = new root.SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'es-MX'; u.onstart = () => { spoke = true; }; syn.speak(u); }
+      if (was !== bad) onState('');
+    },
+    again() { bad = ''; },
     // Se llama en cada cambio de pantalla: lee una sola vez cada cosa y se calla al salir del juego.
-    update(S, on) { if (!on || !S || S.phase === 'lobby') { if (last) { last = ''; stop(); } return; } const x = line(S); if (x && x[0] !== last) { last = x[0]; say(x[1], x[2]); } }
+    update(S, on) { if (!on || !S || S.phase === 'lobby') { if (last) { last = ''; stop(); } return; } const x = line(S); if (x && x[0] !== last && ok()) { last = x[0]; say(x[1], x[2]); } }
   };
-  if (!dead) syn.getVoices();
+  if (!dead) { syn.getVoices(); syn.addEventListener?.('voiceschanged', () => onState('')); }
 })(typeof window === 'undefined' ? globalThis : window);

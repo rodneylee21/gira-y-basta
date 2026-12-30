@@ -211,10 +211,14 @@ t('modo familia: privado, con clave, sale seguido y no se repite entre Trivia y 
   const p = cleanPack(raw, '1'), base = cleanContent(DEFAULT_CONTENT); base.settings.jokers = false; A.equal(p.questions.length, 3); A.ok(p.traps[0].id.startsWith('fam1-')); A.equal(cleanPack({ name: 'x', key: 'abc' }, 1), null);
   const h = new Hub(() => base, { packs: [p] }), conn = () => { const m = []; return { m, send: o => m.push(o) }; }, a = conn(), b = conn(); h.handle(a, { t: 'create', play: true, name: 'Ana' }); const r = [...h.rooms.values()][0]; h.handle(b, { t: 'join', code: r.code, name: 'Luis' });
   h.handle(b, { t: 'family', key: 'piñata' }); A.equal(r.fam.length, 0); h.handle(a, { t: 'family', key: 'nada' }); A.match(a.m.at(-1).text, /no es/); A.ok(!JSON.stringify(r.getContent()).includes('Privada')); h.handle(a, { t: 'family', key: ' PIÑATA ' }); A.deepEqual(r.view(null, true).fam, ['Los Pérez']); A.ok(!JSON.stringify(r.view(null, true)).toLowerCase().includes('piñata'));
-  const c = r.getContent(); for (const k of ['questions', 'about', 'draws', 'secrets', 'traps', 'phrases']) A.equal(c[k].length, base[k].length + p[k].length); A.equal(r.getContent(), c); A.ok(r.leveled(c.phrases) && (r.configure({ level: 3 }), r.leveled(c.phrases)).some(x => x.id.startsWith('fam')));
+  const c = r.getContent(); for (const k of ['questions', 'about', 'draws', 'secrets', 'traps', 'phrases', 'nums', 'lies']) A.equal(c[k].length, base[k].length + p[k].length); A.equal(r.getContent(), c); A.ok(r.leveled(c.phrases) && (r.configure({ level: 3 }), r.leveled(c.phrases)).some(x => x.id.startsWith('fam')));
   for (let i = 0; i < 40; i++) r.fresh(r.used.traps, c.traps, x => x.id); A.ok(p.traps.every(x => r.used.qs.has(x.id) && r.used.traps.has(x.id)));
   p.questions.forEach(x => r.used.qs.add(x.id)); r.setFam([p]); A.ok(p.questions.every(x => !r.used.qs.has(x.id))); h.handle(a, { t: 'family', off: 1, name: 'otro' }); A.equal(r.fam.length, 1); h.handle(a, { t: 'family', off: 1, name: 'Los Pérez' }); A.equal(r.getContent(), base);
   for (let i = 0; i < 25; i++) h.handle(a, { t: 'family', key: 'mal' + i }); h.handle(a, { t: 'family', key: 'piñata' }); A.equal(r.fam.length, 0); r.destroy();
+});
+t('lo que se suma a un grupo va después de lo que ya tenía', () => {
+  const { cleanPack, morePack } = require('../public/engine.js'), p = { name: 'Los Pérez', key: 'clave', traps: [{ text: 'Vieja', options: ['a', 'b', 'c', 'd'] }], says: ['Hola'] }, c = cleanPack(morePack(p, { traps: ['Nueva|a|b|c|d', 'Mala|a'], quotes: ['«Eh»|a|b|c|d'], nums: ['¿Cuántos?|0|gatos'], lies: ['Se comió ___|un cuy|x|y|z'], things: ['Olla'], ideas: ['Siesta'], says: ['Chao'] }), 1);
+  A.deepEqual(c.traps.map(x => x.text), ['Vieja', 'Nueva']); A.equal(c.traps[0].id, 'fam1-tr1'); A.equal(c.questions.length, 3); A.equal(c.nums[0].n, 0); A.equal(c.lies[0].answer, 'un cuy'); A.deepEqual(c.secrets.map(x => x.cat), ['Los Pérez', 'Cosas del grupo']); A.equal(c.draws.length, 2); A.deepEqual(c.says, ['Hola', 'Chao']); A.equal(cleanPack(morePack(p, undefined), 1).traps.length, 1);
 });
 t('mensajes rápidos: seis distintos, cambian, los del grupo salen y no se acepta texto inventado', () => {
   const { cleanPack } = require('../public/engine.js'), ours = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete'], pk = cleanPack({ name: 'G', key: 'clave', says: [...ours, 'Uno', ''] }, 1); A.deepEqual(pk.says, ours);
@@ -287,6 +291,13 @@ t('la voz nunca dice la palabra secreta antes de tiempo', () => {
     A.ok(say()); for (let k = 0; k < 3 && !['dreveal', 'ireveal', 'freveal'].includes(r.phase); k++) { A.ok(!say().includes(w), mode + r.phase); r.next(); }
   }
   r.destroy();
+});
+t('una sola pantalla lee: la TV si puede y, si no, un celular con el texto de la TV', async () => {
+  const { h, C, tv, r, ps } = sala('spy', 4), wait = () => new Promise(f => setTimeout(f, 40)), got = c => c.m.filter(m => m.t === 'state').at(-1), voz = (c, ok) => h.handle(c, { t: 'voz', ok }); tv.m ||= [];
+  await wait(); A.equal(got(tv).vox, 1); ps.forEach(c => voz(c, 'si')); await wait(); A.equal(h.reader(r), tv); A.ok(ps.every(c => !got(c).vox && !got(c).tv));
+  voz(tv, 'no'); await wait(); A.equal(h.reader(r), ps[0]); A.equal(got(ps[0]).vox, 1); A.equal(got(tv).vox, 'J0'); r.sp.word = 'ZZSECRETA'; r.spin(); r.play(); await wait();
+  ps.forEach(c => { const v = got(c); if (v.tv) A.ok(!JSON.stringify(v.tv).includes('ZZSECRETA')); }); A.equal(ps.filter(c => got(c).tv).length, 1);
+  voz(ps[0], 'no'); A.equal(h.reader(r), ps[1]); voz(ps[1], 'off'); A.equal(h.reader(r), ps[1]); h.close(ps[1]); A.equal(h.reader(r), ps[2]); voz(tv, 'off'); A.equal(h.reader(r), tv); r.destroy();
 });
 t('el impostor dibujado: todos a la vez, vistazo a la mitad, galería y puntos', () => {
   const { h, tv, r, ps } = sala('fake', 3), L = [100, 100, 300, 300], got = new Map(); [tv, ...ps].forEach(c => { got.set(c, []); const f = c.send; c.send = m => { got.get(c).push(m); f?.call(c, m); }; });

@@ -2,7 +2,7 @@
 (function (root) {
   const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw', 'spy', 'fake', 'lie', 'photo', 'last', 'joke', 'near'];
   // Temas que se pueden dibujar, para El impostor dibujado.
-  const SKETCH = new Set(['Comida', 'Animales', 'Cosas de la casa', 'Cosas de la escuela', 'Frutas', 'Ropa', 'Juguetes', 'Transporte', 'Cosas personales', 'Animales del Ecuador', 'Deportes', 'Instrumentos', 'Herramientas', 'Naturaleza', 'Seres fantásticos', 'Construcciones', 'Bichos y mar']);
+  const SKETCH = new Set(['Comida', 'Animales', 'Cosas de la casa', 'Cosas de la escuela', 'Frutas', 'Ropa', 'Juguetes', 'Transporte', 'Cosas personales', 'Animales del Ecuador', 'Deportes', 'Instrumentos', 'Herramientas', 'Naturaleza', 'Seres fantásticos', 'Construcciones', 'Bichos y mar', 'Cosas del grupo']);
   const PICS = typeof module !== 'undefined' ? require('./pics.js').PICS : root.PICS, OURS = 'Fotos nuestras';
   // En una foto familiar basta el nombre: "María" vale por "Tía María".
   const KIN = new Set('el la los las mi mis tu un una don dona senor senora tio tia papa mama papi mami abuelo abuela abuelito abuelita primo prima hermano hermana hijo hija sobrino sobrina suegro suegra cunado cunada padrino madrina bisabuelo bisabuela nieto nieta bebe nino nina perro perra perrito perrita gato gata gatito gatita'.split(' '));
@@ -85,7 +85,13 @@
 
   /* Modo familia: preguntas privadas de un grupo. No están en el código: el servidor las lee de su configuración
      y solo entran a la sala cuando quien la dirige escribe la palabra clave. */
-  const FAM = ['questions', 'about', 'draws', 'secrets', 'traps', 'phrases', 'nums'], BAG = { questions: 'qs' }, isFam = id => /^fam/.test(id);
+  const FAM = ['questions', 'about', 'draws', 'secrets', 'traps', 'phrases', 'nums', 'lies'], BAG = { questions: 'qs' }, isFam = id => /^fam/.test(id);
+  // Añadidos a un grupo en formato corto, con | entre partes. Van siempre después de lo que ya tenía.
+  function morePack(p, m) {
+    const L = (k, f) => (Array.isArray(m?.[k]) ? m[k] : []).map(x => f(...String(x).split('|'))), add = { traps: L('traps', (text, ...options) => ({ text, options })), questions: L('quotes', (text, ...options) => ({ theme: '¿Quién lo dijo?', text, options })), phrases: L('phrases', text => ({ text })), about: L('about', (text, ...options) => ({ text, options })),
+      nums: L('nums', (text, n, unit) => ({ text, n: +n, unit })), lies: L('lies', (text, answer, ...fakes) => ({ theme: p.name, text, answer, fakes })), draws: [...L('ideas', word => ({ word })), ...L('things', word => ({ word }))], secrets: [...L('ideas', word => ({ word, cat: p.name })), ...L('things', word => ({ word, cat: 'Cosas del grupo' }))], says: L('says', x => x) };
+    const o = { ...p }; for (const k in add) o[k] = [...(Array.isArray(p[k]) ? p[k] : []), ...add[k]]; return o;
+  }
   function cleanPack(p, n) {
     const name = clean(p?.name, 22), key = norm(p?.key); if (!name || key.length < 4) return null;
     const c = {}; for (const k of FAM) c[k] = (Array.isArray(p[k]) ? p[k] : []).map((x, i) => ({ ...x, id: `fam${n}-${k[0]}${k[1]}${i + 1}` }));
@@ -777,8 +783,12 @@
     constructor(getContent, { bots, packs = [] } = {}) { this.packs = packs; this.tries = []; this.rooms = new Map(); this.getContent = getContent; this.bots = bots; }
     push(room) {
       if (room.queued) return; room.queued = true;
-      setTimeout(() => { room.queued = false; if (room.dead) return; room.conns.forEach(c => c.send(room.view(c.pid, c.host))); this.bots?.(room); }, 25);
+      setTimeout(() => { room.queued = false; if (room.dead) return; const rd = this.reader(room);
+        room.conns.forEach(c => { const v = room.view(c.pid, c.host); if (c === rd) { v.vox = 1; if (c.pid) v.tv = room.view(null, true); } else if (rd?.pid && !c.pid) v.vox = room.P(rd.pid)?.name; c.send(v); }); this.bots?.(room); }, 25);
     }
+    // Quién lee en voz alta: solo una pantalla. La TV, si puede; si no hay TV o no puede hablar, un celular (primero el de quien dirige).
+    // El celular recibe también lo que saldría en la TV (tv), para leer solo eso y nunca algo secreto.
+    reader(r) { const l = [...r.conns], f = g => l.find(g); return f(c => c.host && !c.pid && c.voz !== 'no') || f(c => c.pid && c.host && c.voz && c.voz !== 'no') || f(c => c.pid && c.voz && c.voz !== 'no'); }
     create() {
       if (this.rooms.size >= 500) return null;
       let code; do code = Array.from({ length: 4 }, () => pick('ABCDEFGHJKLMNPRSTUVWXYZ')).join(''); while (this.rooms.has(code));
@@ -840,6 +850,7 @@
           const e = sum > 6e7 ? 'No hay espacio para más fotos ahora. Intenta en un rato' : r.addPhoto(me, m.word, src); return e ? err(e) : c.send({ t: 'photook' });
         }
         case 'drop': return void (me && r.phase === 'lobby' && r.dropPhoto(me, m.id));
+        case 'voz': if (['si', 'no', 'off'].includes(m.ok) && c.voz !== m.ok) { c.voz = m.ok; this.push(r); } return;
         case 'seen': if (c.host) c.send({ t: 'seen', u: r.seen() }); return;
         case 'photo': if (r.fo && ['fguess', 'freveal'].includes(r.phase)) c.send({ t: 'photo', src: r.fo.src }); return;
         case 'spot': { const e = me && r.spot(me, m.text); if (e) c.send({ t: 'nope', text: e }); return; }
@@ -883,6 +894,6 @@
       }
     }
   }
-  const api = { Room, Hub, cleanContent, cleanPack, fits, norm, letterOf, matches, findAnswer, uid, SPIN_MS, AVS };
+  const api = { Room, Hub, cleanContent, cleanPack, morePack, fits, norm, letterOf, matches, findAnswer, uid, SPIN_MS, AVS };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);
