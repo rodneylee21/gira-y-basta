@@ -303,6 +303,7 @@ t('una sola pantalla lee: la TV si puede y, si no, un celular con el texto de la
 });
 t('el impostor dibujado: todos a la vez, vistazo a la mitad, galería y puntos', () => {
   const { h, tv, r, ps } = sala('fake', 3), L = [100, 100, 300, 300], got = new Map(); [tv, ...ps].forEach(c => { got.set(c, []); const f = c.send; c.send = m => { got.get(c).push(m); f?.call(c, m); }; });
+  const { syllables } = require('../public/engine.js'), P = r.sketchable(r.getContent()); A.ok(P.length >= 250); P.forEach(x => A.ok(x.cat && syllables(x.word.split('/')[0]) < 3, x.word));
   h.handle(tv, { t: 'lobby' }); h.handle(tv, { t: 'config', mode: 'fake' }); h.handle(tv, { t: 'start' }); const G = r.sp; G.word = 'ZZSECRETA'; r.spin(); r.play(); A.equal(r.phase, 'idraw'); A.equal(r.total, 30000);
   const con = id => ps.find(c => c.pid === id), imp = con(G.who), crew = G.order.filter(i => i !== G.who).map(con), of = (c, t) => got.get(c).filter(m => m.t === t); A.equal(r.view(imp.pid).sp.role, 'imp'); A.equal(r.view(crew[0].pid).sp.word, 'ZZSECRETA');
   for (const id of [imp.pid, null]) A.ok(!JSON.stringify(r.view(id, true)).includes('ZZSECRETA')); A.ok(!JSON.stringify(r.view(crew[0].pid).sp).includes('"who"')); A.ok(!globalThis.Voice.line(r.view(null, true))[1].includes('ZZ'));

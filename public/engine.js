@@ -2,7 +2,7 @@
 (function (root) {
   const MODES = ['classic', 'quick', 'trivia', 'rosco', 'rain', 'survey', 'know', 'draw', 'spy', 'fake', 'lie', 'photo', 'last', 'joke', 'near'];
   // Temas que se pueden dibujar, para El impostor dibujado.
-  const SKETCH = new Set(['Comida', 'Animales', 'Cosas de la casa', 'Cosas de la escuela', 'Frutas', 'Ropa', 'Juguetes', 'Transporte', 'Cosas personales', 'Animales del Ecuador', 'Deportes', 'Instrumentos', 'Herramientas', 'Naturaleza', 'Seres fantásticos', 'Construcciones', 'Bichos y mar', 'Cosas del grupo']);
+  const NOART = new Set(['Emociones', 'Acciones', 'Clima']); // temas que no van en El impostor dibujado: cuesta mucho notar quién disimula
   const PICS = typeof module !== 'undefined' ? require('./pics.js').PICS : root.PICS, OURS = 'Fotos nuestras';
   // En una foto familiar basta el nombre: "María" vale por "Tía María".
   const KIN = new Set('el la los las mi mis tu un una don dona senor senora tio tia papa mama papi mami abuelo abuela abuelito abuelita primo prima hermano hermana hijo hija sobrino sobrina suegro suegra cunado cunada padrino madrina bisabuelo bisabuela nieto nieta bebe nino nina perro perra perrito perrita gato gata gatito gatita'.split(' '));
@@ -109,6 +109,9 @@
   const syllables = t => String(t).toLowerCase().replace(/qu(?=[eiéí])/g, 'k').replace(/gu(?=[eiéí])/g, 'g').replace(/y(?![aeiouáéíóú])/g, 'i')
     .split(/[^aeiouáéíóúü]+/).filter(Boolean).reduce((n, g) => { let k = 1; for (let i = 1; i < g.length; i++) if (/[aeoáéóíú]{2}/.test(g[i - 1] + g[i])) k++; return n + k; }, 0);
 
+  // La misma palabra puede estar en dos grupos: queda una sola.
+  const once = l => { const has = new Set(); return l.filter(x => { const k = norm(x.word.split('/')[0]); return !has.has(k) && has.add(k); }); };
+
   class Room {
     constructor(code, getContent, onChange) {
       Object.assign(this, { code, fam: [], getContent: () => this.withFam(getContent()), onChange, players: [], pend: [], photos: [], oks: new Set(), grading: false, phase: 'lobby', round: 0, gen: 0,
@@ -176,7 +179,7 @@
       if (c.about.length) out.push('know');
       if (c.draws.length) out.push('draw');
       if (c.secrets.length) out.push('spy');
-      if (c.secrets.some(x => SKETCH.has(x.cat))) out.push('fake');
+      if (this.sketchable(c).length) out.push('fake');
       if (c.lies.length) out.push('lie');
       if (PICS.length) out.push('photo');
       if (c.traps.length) out.push('last');
@@ -232,8 +235,10 @@
       const L = this.cfg.level; if (!L) return items;
       for (let d = 0; d < 3; d++) { const l = items.filter(x => isFam(x.id) || Math.abs(x.lv - L) <= d); if (l.length >= min) return l; } return items;
     }
+    // El impostor dibujado usa las mismas palabras; así tampoco se repiten entre los dos juegos.
+    sketchable(c) { const short = x => syllables(x.word.split('/')[0]) < 3; return this.leveled(once([...c.draws.filter(x => !isFam(x.id) && x.cat && !NOART.has(x.cat)), ...c.secrets.filter(x => isFam(x.id) && x.cat === 'Cosas del grupo' && short(x))])); }
     // Palabras para dibujar: las del grupo salen solo si son cortas, de una o dos sílabas.
-    drawable(c) { return this.leveled(c.draws.filter(x => !isFam(x.id) || syllables(x.word.split('/')[0]) < 3)); }
+    drawable(c) { return this.leveled(once(c.draws.filter(x => !isFam(x.id) || syllables(x.word.split('/')[0]) < 3))); }
     // Categorías nuevas en cada ronda: van primero las que hace más tiempo no salen. Con nivel elegido, al menos la mitad son de ese nivel.
     classicSheet(c) {
       const L = this.cfg.level, all = c.categories.filter(x => x.classic), n = this.s.classicCount, old = this.shown ||= new Map(), rest = l => shuffle(l).sort((a, b) => (old.get(a.id) || 0) - (old.get(b.id) || 0)), ids = new Set();
@@ -283,7 +288,7 @@
         this.li = { theme: q.theme, text: q.text, answer: q.answer, fakes: shuffle(q.fakes), lies: {}, votes: {}, opts: [], steps: [], k: -1 };
         this.wheels = [wheel([...new Set(pool.map(x => x.theme))], q.theme)];
       } else if (this.mode === 'spy' || this.mode === 'fake') {
-        const art = this.mode === 'fake', pool = this.leveled(art ? c.secrets.filter(x => SKETCH.has(x.cat)) : c.secrets), q = this.fresh(this.used.secrets, pool, x => x.id), order = shuffle(this.live()), w = pick(order);
+        const art = this.mode === 'fake', pool = art ? this.sketchable(c) : this.leveled(c.secrets), q = this.fresh(art ? this.used.draws : this.used.secrets, pool, x => x.id), order = shuffle(this.live()), w = pick(order);
         this.sp = { who: w.id, name: w.name, word: q.word, cat: q.cat, order: order.map(p => p.id), laps: order.length < 6 ? 2 : 1, k: -1, clues: [], votes: {}, caught: false, guess: null, right: false, ...(art ? { art: Object.fromEntries(order.map(p => [p.id, { strokes: [], n: 0 }])), done: {}, half: 0, mid: [] } : {}) };
         this.wheels = [wheel([...new Set(pool.map(x => x.cat))], q.cat)];
       } else if (this.mode === 'know' || this.mode === 'draw') {
