@@ -347,7 +347,7 @@
       const G = this.jo, seen = new Map(); Object.entries(G.says).forEach(([id, t]) => { const k = norm(t) || t, o = seen.get(k); if (o) o.by.push(id); else seen.set(k, { t, by: [id] }); });
       G.opts = shuffle([...seen.values()]); this.nextJoke();
     }
-    nextJoke() { const G = this.jo; if (++G.k < G.opts.length) return this.go('jread', G.opts.length > 8 ? 3000 : 4000, this.nextJoke); if (G.opts.length > 1) return this.go('jvote', this.s.jokeVote * 1000, this.endJoke); this.endJoke(); }
+    nextJoke() { const G = this.jo; if (++G.k < G.opts.length) return this.go('jread', G.opts.length > 8 ? 3000 : 4000, this.nextJoke); if (G.opts.length > 1) return this.go('jvote', this.more(this.s.jokeVote, G.opts.length, 4, 5), this.endJoke); this.endJoke(); }
     laugh(p, i) { const G = this.jo, o = this.phase === 'jvote' && Number.isInteger(i) && G.opts[i]; if (!o || o.by.includes(p.id) || p.id in G.votes) return; G.votes[p.id] = i; this.change(); this.checkDone(); }
     fans(i) { return Object.keys(this.jo.votes).filter(id => this.jo.votes[id] === i); }
     endJoke() {
@@ -432,7 +432,7 @@
       const G = this.li, seen = new Map(), all = [];
       Object.entries(G.lies).forEach(([id, t]) => { const k = norm(t), o = seen.get(k); if (o) o.by.push(id); else { const n = { t, by: [id], ok: false }; seen.set(k, n); all.push(n); } });
       const lies = shuffle(all).slice(0, 9); for (const t of G.fakes) if (lies.length < 3 && !seen.has(norm(t))) lies.push({ t, by: [], ok: false });
-      const w = G.answer.split('/')[0]; G.opts = shuffle([...lies, { t: w[0].toUpperCase() + w.slice(1), by: [], ok: true }]); this.go('lvote', this.s.lieVote * 1000, this.closeVote);
+      const w = G.answer.split('/')[0]; G.opts = shuffle([...lies, { t: w[0].toUpperCase() + w.slice(1), by: [], ok: true }]); this.go('lvote', this.more(this.s.lieVote, G.opts.length, 4, 5), this.closeVote);
     }
     believe(p, i) { const G = this.li, o = this.phase === 'lvote' && Number.isInteger(i) && G.opts[i]; if (!o || o.by.includes(p.id) || p.id in G.votes) return; G.votes[p.id] = i; this.change(); this.checkDone(); }
     fooled(i) { return Object.keys(this.li.votes).filter(id => this.li.votes[id] === i); }
@@ -453,7 +453,7 @@
     inSpy(p) { return !!p && !!this.sp?.order.includes(p.id); }
     nextClue() {
       const G = this.sp, end = G.order.length * G.laps; do G.k++; while (G.k < end && !this.P(this.speaker())?.on);
-      if (G.k >= end) this.go('ivote', this.s.voteTime * 1000, this.endVotes); else this.go('iclue', this.s.spyTime * 1000, this.nextClue);
+      if (G.k >= end) this.go('ivote', this.more(this.s.voteTime, this.sp.order.length, 5, 10), this.endVotes); else this.go('iclue', this.s.spyTime * 1000, this.nextClue);
     }
     clue(p, text) {
       const G = this.sp; text = clean(text, 40); if (!text || this.phase !== 'iclue' || this.speaker() !== p.id) return;
@@ -470,7 +470,7 @@
       const G = this.sp, l = G.order.filter(i => this.P(i) && G.art[i].strokes.length); if (G.half > 1) return this.openGallery(); if (!l.length) return this.sketch();
       G.mid = shuffle(l); this.go('ishow', 5500, this.sketch);
     }
-    openGallery() { this.go('ivote', this.s.voteTime * 1000, this.endVotes); }
+    openGallery() { this.go('ivote', this.more(this.s.voteTime, this.sp.order.length, 5, 10), this.endVotes); }
     accuse(p, id) { const G = this.sp; if (this.phase !== 'ivote' || !this.inSpy(p) || id === p.id || !G.order.includes(id)) return; G.votes[p.id] = id; this.change(); this.checkDone(); }
     endVotes() {
       const G = this.sp, n = {}; Object.values(G.votes).forEach(i => { n[i] = (n[i] || 0) + 1; }); const top = Math.max(0, ...Object.values(n)), who = Object.keys(n).filter(i => n[i] === top);
@@ -599,8 +599,8 @@
       this.players.forEach(p => Object.assign(p, { ans: {}, choice: null, at: 0 }, ps.get(p.id)));
       if (this.mode === 'trivia') return this.endTrivia();
       if (this.mode === 'know') return this.endKnow();
-      if (this.mode === 'rosco') return this.go('rreview', this.s.reviewTime * 2000, this.endRosco);
-      if (this.mode === 'rain') { const n = Math.max(...this.rain.units.map(u => u.words.length)); return this.go('wreview', Math.min(120, Math.max(this.s.reviewTime * 2, n * 4)) * 1000, this.endRain); }
+      if (this.mode === 'rosco') return this.go('rreview', this.more(this.s.reviewTime * 2, this.ros.units.length, 3, 5), this.endRosco);
+      if (this.mode === 'rain') { const l = this.rain.units.map(u => u.words.length), n = l.reduce((a, b) => a + b, 0) - Math.min(...l); return this.go('wreview', this.more(this.s.reviewTime * 2, n, 7, 4), this.endRain); }
       this.toReview();
     }
     endRain() {
@@ -701,7 +701,7 @@
       }
       if (this.mode === 'rosco') {
         if (this.ros.turns && this.ros.k < this.ros.units.length - 1) { this.ros.k++; return this.intro(); }
-        return this.cfg.late ? this.saveRound() : this.go('rreview', this.s.reviewTime * 2000, this.endRosco);
+        return this.cfg.late ? this.saveRound() : this.go('rreview', this.more(this.s.reviewTime * 2, this.ros.units.length, 3, 5), this.endRosco);
       }
       if (this.dr) return this.endDraw();
       if (this.mode === 'know' && !this.q.extra && this.P(this.q.who)?.on && this.P(this.q.who).choice === null) { this.q.extra = true; return this.go('play', 10000, this.endPlay); } // un último chance para el protagonista
@@ -714,7 +714,9 @@
       this.players.forEach(p => { p.gain = p.choice === this.q.correct ? Math.round((this.s.ptsTrivia + this.s.ptsSpeed * p.left) / 5) * 5 : 0; });
       this.applyJoker(); return this.go('reveal', 7000, this.scores);
     }
-    toReview() { this.go('review', this.s.reviewTime * 1000, this.nextReview); }
+    // Mientras más hay que leer, más dura la votación: el tiempo de ajustes alcanza para `free` cosas y cada una de más suma `each` segundos.
+    more(secs, n, free, each) { return Math.min(Math.max(secs, 180), secs + Math.max(0, n - free) * each) * 1000; }
+    toReview() { const c = this.cats[this.rev]; this.go('review', this.more(this.s.reviewTime, this.players.filter(p => p.ans[c.id]).length, 2, 5), this.nextReview); }
     late(p, ans) { if (this.phase === 'closing' && this.cats.length && !p.at && ans) this.cats.forEach(c => { if (typeof ans[c.id] === 'string') p.ans[c.id] = clean(ans[c.id], 40); }); }
     rows(cat) {
       const voters = this.live().filter(p => !p.bot).length;

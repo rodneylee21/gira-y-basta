@@ -315,3 +315,8 @@ t('el impostor dibujado: todos a la vez, vistazo a la mitad, galería y puntos',
   h.handle(tv, { t: 'inkall' }); A.equal(Object.keys(of(tv, 'arts')[0].a).length, 3); A.ok(!JSON.stringify(r.view(imp.pid)).includes('ZZSECRETA'));
   crew.forEach(c => h.handle(c, { t: 'accuse', pid: imp.pid })); h.handle(imp, { t: 'accuse', pid: crew[0].pid }); A.equal(r.phase, 'ireveal'); A.equal(r.P(imp.pid).gain, 0); A.ok(crew.every(c => r.P(c.pid).gain === 100)); A.equal(r.view(null, true).sp.word, 'ZZSECRETA'); r.destroy();
 });
+t('la votación dura más cuando hay más respuestas que leer', () => {
+  const time = (n, mode = 'quick') => { const r = party(mode, n); if (mode === 'quick') { r.spin(); r.play(); r.players.forEach(p => { p.ans[r.cats[0].id] = r.letter + 'x' + p.id; }); r.toReview(); } const t = r.total; r.destroy(); return t; };
+  A.equal(time(2), 15000); A.equal(time(6), 35000); A.equal(time(8), 45000);
+  const r = party('quick', 8); r.spin(); r.play(); r.toReview(); A.equal(r.total, 15000); A.equal(r.more(200, 50, 2, 5), 200000); A.equal(r.more(15, 90, 2, 5), 180000); r.destroy();
+});
